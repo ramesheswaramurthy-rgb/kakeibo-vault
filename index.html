@@ -1,0 +1,2696 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="theme-color" content="#0f172a" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="Kakeibo Vault" />
+  <meta name="description" content="Kakeibo Vault — 100% Offline-First, Serverless Japanese Kakeibo Personal Finance & Goal PWA" />
+  <title>Kakeibo Vault — 家計 Offline Finance & Goal PWA</title>
+
+  <!-- Google Font: Inter & Noto Sans for Indian Scripts -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'system-ui', '-apple-system', 'sans-serif'],
+          },
+        },
+      },
+    };
+  </script>
+
+  <!-- React 18 & ReactDOM 18 -->
+  <script crossorigin src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+  <script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+
+  <!-- Babel Standalone for In-Browser JSX Transpilation -->
+  <script crossorigin src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+
+  <!-- Dexie.js (IndexedDB Wrapper) -->
+  <script crossorigin src="https://unpkg.com/dexie@3.2.4/dist/dexie.min.js"></script>
+
+  <!-- Prop-Types & Recharts (UMD) -->
+  <script crossorigin src="https://unpkg.com/prop-types@15.8.1/prop-types.min.js"></script>
+  <script crossorigin src="https://unpkg.com/recharts@2.12.7/umd/Recharts.js"></script>
+
+  <!-- TanStack Table v8 Core -->
+  <script crossorigin src="https://unpkg.com/@tanstack/table-core@8.17.3/build/umd/index.production.js"></script>
+
+  <!-- SheetJS (xlsx) for Excel & CSV Exports -->
+  <script crossorigin src="https://cdn.sheetjs.com/xlsx-0.20.2/package/dist/xlsx.full.min.js"></script>
+
+  <style>
+    * {
+      -webkit-tap-highlight-color: transparent;
+    }
+    body {
+      font-family: 'Inter', system-ui, -apple-system, sans-serif;
+      overflow-x: hidden;
+    }
+    .tabular-nums {
+      font-variant-numeric: tabular-nums;
+    }
+    @keyframes pulseRing {
+      0% { transform: scale(0.95); opacity: 0.75; }
+      70% { transform: scale(1.45); opacity: 0; }
+      100% { transform: scale(1.45); opacity: 0; }
+    }
+    .mic-pulse::before {
+      content: '';
+      position: absolute;
+      inset: -6px;
+      border-radius: 9999px;
+      background: rgba(239, 68, 68, 0.45);
+      animation: pulseRing 1.5s cubic-bezier(0.24, 0, 0.38, 1) infinite;
+      z-index: -1;
+    }
+    /* Custom subtle scrollbar */
+    ::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+    ::-webkit-scrollbar-track {
+      background: transparent;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: rgba(148, 163, 184, 0.35);
+      border-radius: 9999px;
+    }
+  </style>
+</head>
+<body class="bg-slate-50 text-slate-900 dark:bg-slate-950 dark:text-slate-100 antialiased selection:bg-indigo-500 selection:text-white">
+  <div id="root"></div>
+
+  <!-- ===================================================================== -->
+  <!-- PWA MANIFEST & OFFLINE SERVICE WORKER REGISTRATION (INLINE)           -->
+  <!-- ===================================================================== -->
+  <script>
+    (function setupPWA() {
+      try {
+        const svgIcon = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#4f46e5"/><stop offset="100%" stop-color="#10b981"/></linearGradient></defs><rect width="512" height="512" rx="112" fill="url(#g)"/><text x="256" y="295" font-family="sans-serif" font-size="210" font-weight="800" fill="#ffffff" text-anchor="middle">家計</text></svg>`;
+        const iconUrl = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svgIcon);
+
+        const manifest = {
+          name: 'Kakeibo Vault — Offline Personal Finance',
+          short_name: 'Kakeibo Vault',
+          description: '100% Offline-First, Serverless Japanese Kakeibo Finance & Goal PWA',
+          start_url: './',
+          display: 'standalone',
+          background_color: '#0f172a',
+          theme_color: '#4f46e5',
+          icons: [
+            { src: iconUrl, sizes: '192x192', type: 'image/svg+xml', purpose: 'any maskable' },
+            { src: iconUrl, sizes: '512x512', type: 'image/svg+xml', purpose: 'any maskable' }
+          ]
+        };
+
+        const manifestBlob = new Blob([JSON.stringify(manifest)], { type: 'application/manifest+json' });
+        const manifestURL = URL.createObjectURL(manifestBlob);
+        const linkEl = document.createElement('link');
+        linkEl.rel = 'manifest';
+        linkEl.href = manifestURL;
+        document.head.appendChild(linkEl);
+
+        const appleIcon = document.createElement('link');
+        appleIcon.rel = 'apple-touch-icon';
+        appleIcon.href = iconUrl;
+        document.head.appendChild(appleIcon);
+
+        if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
+          const swCode = `
+            const CACHE_NAME = 'kakeibo-vault-cache-v1';
+            const CDN_ASSETS = [
+              'https://cdn.tailwindcss.com',
+              'https://unpkg.com/react@18/umd/react.production.min.js',
+              'https://unpkg.com/react-dom@18/umd/react-dom.production.min.js',
+              'https://unpkg.com/@babel/standalone/babel.min.js',
+              'https://unpkg.com/dexie@3.2.4/dist/dexie.min.js',
+              'https://unpkg.com/prop-types@15.8.1/prop-types.min.js',
+              'https://unpkg.com/recharts@2.12.7/umd/Recharts.js',
+              'https://unpkg.com/@tanstack/table-core@8.17.3/build/umd/index.production.js',
+              'https://cdn.sheetjs.com/xlsx-0.20.2/package/dist/xlsx.full.min.js'
+            ];
+            self.addEventListener('install', (event) => {
+              event.waitUntil(
+                caches.open(CACHE_NAME).then((cache) => {
+                  return Promise.allSettled(
+                    CDN_ASSETS.map((url) => fetch(url).then((res) => res.ok && cache.put(url, res)).catch(() => {}))
+                  );
+                })
+              );
+              self.skipWaiting();
+            });
+            self.addEventListener('activate', (event) => {
+              event.waitUntil(self.clients.claim());
+            });
+            self.addEventListener('fetch', (event) => {
+              if (event.request.method !== 'GET') return;
+              event.respondWith(
+                caches.match(event.request).then((cached) => {
+                  const networkFetch = fetch(event.request)
+                    .then((response) => {
+                      if (response && response.status === 200) {
+                        const clone = response.clone();
+                        caches.open(CACHE_NAME).then((cache) => cache.put(event.request, clone));
+                      }
+                      return response;
+                    })
+                    .catch(() => cached);
+                  return cached || networkFetch;
+                })
+              );
+            });
+          `;
+          const swBlob = new Blob([swCode], { type: 'application/javascript' });
+          const swURL = URL.createObjectURL(swBlob);
+          navigator.serviceWorker.register(swURL).catch(() => {});
+        }
+      } catch (e) {
+        console.warn('PWA setup fallback:', e);
+      }
+    })();
+  </script>
+
+  <!-- ===================================================================== -->
+  <!-- MAIN REACT APPLICATION                                                -->
+  <!-- ===================================================================== -->
+  <script type="text/babel">
+    const { useState, useEffect, useMemo, useRef, useCallback } = React;
+
+    // =========================================================================
+    // 1. GLOBAL CURRENCIES & FORMATTERS (DEFAULT: INR ₹)
+    // =========================================================================
+    const CURRENCIES = [
+      { code: 'INR', symbol: '₹', name: 'Indian Rupee', locale: 'en-IN', decimals: 0 },
+      { code: 'USD', symbol: '$', name: 'US Dollar', locale: 'en-US', decimals: 2 },
+      { code: 'EUR', symbol: '€', name: 'Euro', locale: 'de-DE', decimals: 2 },
+      { code: 'GBP', symbol: '£', name: 'British Pound', locale: 'en-GB', decimals: 2 },
+      { code: 'JPY', symbol: '¥', name: 'Japanese Yen', locale: 'ja-JP', decimals: 0 },
+      { code: 'AED', symbol: 'د.إ', name: 'UAE Dirham', locale: 'en-AE', decimals: 2 },
+      { code: 'SGD', symbol: 'S$', name: 'Singapore Dollar', locale: 'en-SG', decimals: 2 },
+      { code: 'AUD', symbol: 'A$', name: 'Australian Dollar', locale: 'en-AU', decimals: 2 },
+      { code: 'CAD', symbol: 'C$', name: 'Canadian Dollar', locale: 'en-CA', decimals: 2 },
+      { code: 'CHF', symbol: 'CHF', name: 'Swiss Franc', locale: 'de-CH', decimals: 2 },
+    ];
+
+    function getCurrencyConfig(code) {
+      return CURRENCIES.find((c) => c.code === code) || CURRENCIES[0];
+    }
+
+    function getCurrencySymbol(code) {
+      return getCurrencyConfig(code).symbol;
+    }
+
+    function formatMoney(amount, currencyCode = 'INR') {
+      const cfg = getCurrencyConfig(currencyCode);
+      const num = Number(amount) || 0;
+      const absNum = Math.abs(num);
+      const hasFraction = absNum % 1 !== 0;
+      const maxFrac = cfg.code === 'INR' || cfg.code === 'JPY' ? (hasFraction ? 2 : 0) : 2;
+      const minFrac = cfg.code === 'INR' || cfg.code === 'JPY' ? (hasFraction ? 2 : 0) : 0;
+
+      const formatted = new Intl.NumberFormat(cfg.locale, {
+        minimumFractionDigits: minFrac,
+        maximumFractionDigits: maxFrac,
+      }).format(absNum);
+
+      return `${num < 0 ? '-' : ''}${cfg.symbol}${formatted}`;
+    }
+
+    // =========================================================================
+    // 2. 6-LANGUAGE UI DICTIONARY (ENGLISH, HINDI, TAMIL, KANNADA, TELUGU, MALAYALAM)
+    // =========================================================================
+    const LANGUAGES = [
+      { code: 'en-IN', label: 'English', native: 'English' },
+      { code: 'hi-IN', label: 'Hindi', native: 'हिन्दी' },
+      { code: 'ta-IN', label: 'Tamil', native: 'தமிழ்' },
+      { code: 'kn-IN', label: 'Kannada', native: 'ಕನ್ನಡ' },
+      { code: 'te-IN', label: 'Telugu', native: 'తెలుగు' },
+      { code: 'ml-IN', label: 'Malayalam', native: 'മലയാളം' },
+    ];
+
+    const TRANSLATIONS = {
+      'en-IN': {
+        appName: 'Kakeibo Vault',
+        tagline: '家計 • 100% On-Device Mindful Ledger',
+        tabDashboard: 'Dashboard',
+        tabSheet: 'Transactions Sheet',
+        tabPrivacy: 'Data & Privacy',
+        offlineBadge: '100% Offline Local Vault',
+        totalBalance: 'Net Balance',
+        monthlyIncome: 'Monthly Income',
+        monthlyExpenses: 'Monthly Expenses',
+        savingsRate: 'Savings Rate',
+        reflectionTitle: 'Kakeibo Mindful Reflection (家計簿)',
+        reflectionSubtitle: 'Four questions for intentional money awareness',
+        q1: '1. How much money do you have available?',
+        q2: '2. How much would you like to save?',
+        q3: '3. How much are you actually spending?',
+        q4: '4. How can you improve?',
+        goalTrackerTitle: 'Kakeibo 4-Pillar Goal & Budget Tracker',
+        goalTrackerSub: 'Track Needs, Wants, Culture & Growth, and Extra reserves',
+        addGoalBtn: '+ Add Pillar / Goal',
+        monthlyNeeded: 'Monthly Savings Needed',
+        expenseBreakdown: 'Expense Breakdown',
+        byCategorySub: 'Spending distribution by category',
+        cashflowTitle: '6-Month Income vs Expenses',
+        cashflowSub: 'Monthly cashflow comparison',
+        voiceBtn: 'Voice Entry',
+        manualBtn: 'Manual Entry',
+        samplePhrasesLabel: 'Tap a sample voice phrase to test parser:',
+        samples: [
+          'Spent 450 on lunch via UPI',
+          'Paid 1800 for groceries yesterday',
+          'Received 65000 salary via Bank Transfer',
+          'Bought coffee for 280 by Card'
+        ]
+      },
+      'hi-IN': {
+        appName: 'Kakeibo Vault',
+        tagline: '家計 • 100% ऑफ़लाइन व्यक्तिगत बहीखाता',
+        tabDashboard: 'डैशबोर्ड',
+        tabSheet: 'लेन-देन शीट',
+        tabPrivacy: 'डेटा और गोपनीयता',
+        offlineBadge: '100% ऑफ़लाइन लोकल वॉल्ट',
+        totalBalance: 'कुल शेष (बैलेंस)',
+        monthlyIncome: 'मासिक आय',
+        monthlyExpenses: 'मासिक खर्च',
+        savingsRate: 'बचत दर',
+        reflectionTitle: 'काकेइबो आत्म-चिंतन (家計簿)',
+        reflectionSubtitle: 'सचेत बचत के चार बुनियादी प्रश्न',
+        q1: '1. आपके पास कितना पैसा उपलब्ध है?',
+        q2: '2. आप कितना बचाना चाहते हैं?',
+        q3: '3. आप वास्तव में कितना खर्च कर रहे हैं?',
+        q4: '4. आप कैसे सुधार कर सकते हैं?',
+        goalTrackerTitle: 'काकेइबो 4-स्तंभ लक्ष्य और बजट ट्रैकर',
+        goalTrackerSub: 'ज़रूरतें, इच्छाएं, विकास और आपातकालीन बचत',
+        addGoalBtn: '+ नया लक्ष्य जोड़ें',
+        monthlyNeeded: 'आवश्यक मासिक बचत',
+        expenseBreakdown: 'खर्च का विवरण',
+        byCategorySub: 'श्रेणी के अनुसार खर्च',
+        cashflowTitle: 'पिछले 6 महीनों की आय बनाम खर्च',
+        cashflowSub: 'मासिक नकदी प्रवाह तुलना',
+        voiceBtn: 'बोलकर दर्ज करें',
+        manualBtn: 'मैनुअल एंट्री',
+        samplePhrasesLabel: 'परीक्षण के लिए नमूना वाक्य चुनें:',
+        samples: [
+          'खाने पर 450 रुपये खर्च किए UPI से',
+          'कल किराने का सामान 1800 में खरीदा',
+          '65000 रुपये वेतन प्राप्त हुआ',
+          'कैब के लिए 320 रुपये दिए'
+        ]
+      },
+      'ta-IN': {
+        appName: 'Kakeibo Vault',
+        tagline: '家計 • 100% ஆஃப்லைன் நிதிப் பதிவேடு',
+        tabDashboard: 'முகப்பு (Dashboard)',
+        tabSheet: 'பரிவர்த்தனை பட்டியல்',
+        tabPrivacy: 'தரவு & தனியுரிமை',
+        offlineBadge: '100% ஆஃப்லைன் உள்ளூர் சேமிப்பு',
+        totalBalance: 'மொத்த இருப்பு',
+        monthlyIncome: 'மாதாந்திர வருமானம்',
+        monthlyExpenses: 'மாதாந்திர செலவுகள்',
+        savingsRate: 'சேமிப்பு விகிதம்',
+        reflectionTitle: 'கக்கெய்போ சிந்தனை (家計簿)',
+        reflectionSubtitle: 'திட்டமிட்ட சேமிப்பிற்கான நான்கு கேள்விகள்',
+        q1: '1. உங்களிடம் எவ்வளவு பணம் உள்ளது?',
+        q2: '2. நீங்கள் எவ்வளவு சேமிக்க விரும்புகிறீர்கள்?',
+        q3: '3. நீங்கள் உண்மையில் எவ்வளவு செலவிடுகிறீர்கள்?',
+        q4: '4. நீங்கள் எவ்வாறு மேம்படுத்தலாம்?',
+        goalTrackerTitle: 'கக்கெய்போ 4-தூண் இலக்கு & பட்ஜெட்',
+        goalTrackerSub: 'தேவைகள், விருப்பங்கள், வளர்ச்சி மற்றும் அவசர நிதி',
+        addGoalBtn: '+ புதிய இலக்கு',
+        monthlyNeeded: 'தேவையான மாதாந்திர சேமிப்பு',
+        expenseBreakdown: 'செலவு விவரம்',
+        byCategorySub: 'வகை வாரியான செலவுகள்',
+        cashflowTitle: '6-மாத வருமானம் மற்றும் செலவு',
+        cashflowSub: 'மாதாந்திர பணப்புழக்க ஒப்பீடு',
+        voiceBtn: 'குரல் பதிவு',
+        manualBtn: 'கைமுறை பதிவு',
+        samplePhrasesLabel: 'சோதனை செய்ய ஒரு வாக்கியத்தைத் தட்டவும்:',
+        samples: [
+          'உணவுக்கு 450 ரூபாய் செலவு செய்தேன்',
+          'நேற்று மளிகை சாமான் 1800 வாங்கினேன்',
+          '65000 சம்பளம் வந்தது',
+          'பயணத்திற்கு 300 கொடுத்தேன்'
+        ]
+      },
+      'kn-IN': {
+        appName: 'Kakeibo Vault',
+        tagline: '家計 • 100% ಆಫ್‌ಲೈನ್ ವೈಯಕ್ತಿಕ ಖಾತೆ ಪುಸ್ತಕ',
+        tabDashboard: 'ಡ್ಯಾಶ್‌ಬೋರ್ಡ್',
+        tabSheet: 'ವಹಿವಾಟು ಪಟ್ಟಿ',
+        tabPrivacy: 'ಡೇಟಾ ಮತ್ತು ಗೌಪ್ಯತೆ',
+        offlineBadge: '100% ಆಫ್‌ಲೈನ್ ಸ್ಥಳೀಯ ವಾಲ್ಟ್',
+        totalBalance: 'ನಿವ್ವಳ ಬ್ಯಾಲೆನ್ಸ್',
+        monthlyIncome: 'ಮಾಸಿಕ ಆದಾಯ',
+        monthlyExpenses: 'ಮಾಸಿಕ ವೆಚ್ಚಗಳು',
+        savingsRate: 'ಉಳಿತಾಯ ದರ',
+        reflectionTitle: 'ಕಕೆಯಿಬೊ ಚಿಂತನೆ (家計簿)',
+        reflectionSubtitle: 'ಜಾಗೃತ ಹಣ ನಿರ್ವಹಣೆಯ ನಾಲ್ಕು ಪ್ರಶ್ನೆಗಳು',
+        q1: '1. ನಿಮ್ಮ ಬಳಿ ಎಷ್ಟು ಹಣ ಲಭ್ಯವಿದೆ?',
+        q2: '2. ನೀವು ಎಷ್ಟು ಉಳಿಸಲು ಬಯಸುತ್ತೀರಿ?',
+        q3: '3. ನೀವು ನಿಜವಾಗಿ ಎಷ್ಟು ಖರ್ಚು ಮಾಡುತ್ತಿದ್ದೀರಿ?',
+        q4: '4. ನೀವು ಹೇಗೆ ಸುಧಾರಿಸಬಹುದು?',
+        goalTrackerTitle: 'ಕಕೆಯಿಬೊ 4-ಸ್ತಂಭ ಗುರಿ ಮತ್ತು ಬಜೆಟ್',
+        goalTrackerSub: 'ಅಗತ್ಯಗಳು, ಬಯಕೆಗಳು, ಬೆಳವಣಿಗೆ ಮತ್ತು ತುರ್ತು ನಿಧಿ',
+        addGoalBtn: '+ ಹೊಸ ಗುರಿ ಸೇರಿಸಿ',
+        monthlyNeeded: 'ಅಗತ್ಯವಿರುವ ಮಾಸಿಕ ಉಳಿತಾಯ',
+        expenseBreakdown: 'ವೆಚ್ಚದ ವಿಂಗಡಣೆ',
+        byCategorySub: 'ವರ್ಗವಾರು ವೆಚ್ಚದ ವಿವರ',
+        cashflowTitle: '6-ತಿಂಗಳ ಆದಾಯ ಮತ್ತು ವೆಚ್ಚ',
+        cashflowSub: 'ಮಾಸಿಕ ನಗದು ಹರಿವಿನ ಹೋಲಿಕೆ',
+        voiceBtn: 'ಧ್ವನಿ ದಾಖಲೆ',
+        manualBtn: 'ಹಸ್ತಚಾಲಿತ ನಮೂದು',
+        samplePhrasesLabel: 'ಪರೀಕ್ಷಿಸಲು ಮಾದರಿ ವಾಕ್ಯವನ್ನು ಒತ್ತಿರಿ:',
+        samples: [
+          'ಊಟಕ್ಕೆ 450 ರೂಪಾಯಿ ಖರ್ಚು ಮಾಡಿದೆ',
+          'ನಿನ್ನೆ ದಿನಸಿ ಸಾಮಾನು 1800 ಖರೀದಿಸಿದೆ',
+          '65000 ಸಂಬಳ ಬಂದಿದೆ',
+          'ಪ್ರಯಾಣಕ್ಕೆ 350 ಕೊಟ್ಟೆ'
+        ]
+      },
+      'te-IN': {
+        appName: 'Kakeibo Vault',
+        tagline: '家計 • 100% ఆఫ్‌లైన్ వ్యక్తిగత ఆర్థిక ఖాతా',
+        tabDashboard: 'డ్యాష్‌బోర్డ్',
+        tabSheet: 'లావాదేవీల షీట్',
+        tabPrivacy: 'డేటా & గోప్యత',
+        offlineBadge: '100% ఆఫ్‌లైన్ లోకల్ వాల్ట్',
+        totalBalance: 'నికర నిల్వ',
+        monthlyIncome: 'నెలవారీ ఆదాయం',
+        monthlyExpenses: 'నెలవారీ ఖర్చులు',
+        savingsRate: 'పొదుపు రేటు',
+        reflectionTitle: 'కకైబో ఆలోచన (家計簿)',
+        reflectionSubtitle: 'స్పృహతో కూడిన పొదుపు కోసం నాలుగు ప్రశ్నలు',
+        q1: '1. మీ వద్ద ఎంత డబ్బు అందుబాటులో ఉంది?',
+        q2: '2. మీరు ఎంత పొదుపు చేయాలనుకుంటున్నారు?',
+        q3: '3. మీరు నిజానికి ఎంత ఖర్చు చేస్తున్నారు?',
+        q4: '4. మీరు ఎలా మెరుగుపరచుకోవచ్చు?',
+        goalTrackerTitle: 'కకైబో 4-స్తంభాల లక్ష్యం & బడ్జెట్',
+        goalTrackerSub: 'అవసరాలు, కోరికలు, అభివృద్ధి మరియు అత్యవసర నిధి',
+        addGoalBtn: '+ కొత్త లక్ష్యం',
+        monthlyNeeded: 'అవసరమైన నెలవారీ పొదుపు',
+        expenseBreakdown: 'ఖర్చుల వివరాలు',
+        byCategorySub: 'వర్గం వారీగా ఖర్చులు',
+        cashflowTitle: '6-నెలల ఆదాయం vs ఖర్చులు',
+        cashflowSub: 'నెలవారీ నగదు ప్రవాహ పోలిక',
+        voiceBtn: 'వాయిస్ ఎంట్రీ',
+        manualBtn: 'మాన్యువల్ ఎంట్రీ',
+        samplePhrasesLabel: 'పరీక్షించడానికి ఒక వాక్యాన్ని నొక్కండి:',
+        samples: [
+          'భోజనానికి 450 రూపాయలు ఖర్చు చేశాను',
+          'నిన్న కిరాణా సామాన్లు 1800 కొన్నాను',
+          '65000 జీతం వచ్చింది',
+          'ప్రయాణానికి 300 ఇచ్చాను'
+        ]
+      },
+      'ml-IN': {
+        appName: 'Kakeibo Vault',
+        tagline: '家計 • 100% ഓഫ്‌ലൈൻ പേഴ്സണൽ ഫിനാൻസ്',
+        tabDashboard: 'ഡാഷ്‌ബോർഡ്',
+        tabSheet: 'ഇടപാടുകളുടെ പട്ടിക',
+        tabPrivacy: 'ഡാറ്റയും സ്വകാര്യതയും',
+        offlineBadge: '100% ഓഫ്‌ലൈൻ ലോക്കൽ വോൾട്ട്',
+        totalBalance: 'ആകെ ബാലൻസ്',
+        monthlyIncome: 'പ്രതിമാസ വരുമാനം',
+        monthlyExpenses: 'പ്രതിമാസ ചെലവുകൾ',
+        savingsRate: 'സമ്പാദ്യ നിരക്ക്',
+        reflectionTitle: 'കക്കെയ്ബോ ചിന്തകൾ (家計簿)',
+        reflectionSubtitle: 'കൃത്യമായ സമ്പാദ്യത്തിനുള്ള നാല് ചോദ്യങ്ങൾ',
+        q1: '1. നിങ്ങളുടെ കൈവശം എത്ര പണമുണ്ട്?',
+        q2: '2. നിങ്ങൾ എത്ര രൂപ സമ്പാദിക്കാൻ ആഗ്രഹിക്കുന്നു?',
+        q3: '3. നിങ്ങൾ യഥാർത്ഥത്തിൽ എത്ര ചെലവഴിക്കുന്നു?',
+        q4: '4. നിങ്ങൾക്ക് എങ്ങനെ മെച്ചപ്പെടുത്താം?',
+        goalTrackerTitle: 'കക്കെയ്ബോ 4-തൂൺ ലക്ഷ്യങ്ങളും ബജറ്റും',
+        goalTrackerSub: 'ആവശ്യങ്ങൾ, ആഗ്രഹങ്ങൾ, വളർച്ച, അടിയന്തര കരുതൽ',
+        addGoalBtn: '+ പുതിയ ലക്ഷ്യം',
+        monthlyNeeded: 'ആവശ്യമായ പ്രതിമാസ സമ്പാദ്യം',
+        expenseBreakdown: 'ചെലവുകളുടെ വിവരണം',
+        byCategorySub: 'വിഭാഗം തിരിച്ചുള്ള ചെലവുകൾ',
+        cashflowTitle: '6-മാസത്തെ വരുമാനവും ചെലവും',
+        cashflowSub: 'പ്രതിമാസ പണമൊഴുക്ക് താരതമ്യം',
+        voiceBtn: 'ശബ്ദത്തിലൂടെ ചേർക്കുക',
+        manualBtn: 'മാനുവൽ എൻട്രി',
+        samplePhrasesLabel: 'പരിശോധിക്കാൻ ഒരു വാചകം തിരഞ്ഞെടുക്കുക:',
+        samples: [
+          'ഭക്ഷണത്തിന് 450 രൂപ ചെലവായി',
+          'ഇന്നലെ പലചരക്ക് സാധനങ്ങൾ 1800 വാങ്ങി',
+          '65000 ശമ്പളം ലഭിച്ചു',
+          'യാത്രയ്ക്ക് 300 കൊടുത്തു'
+        ]
+      }
+    };
+
+    // =========================================================================
+    // 3. CATEGORIES, PAYMENT METHODS & MULTILINGUAL VOICE NLP PARSER
+    // =========================================================================
+    const DEFAULT_CATEGORIES = [
+      { id: 'Food', name: 'Food', type: 'Expense', color: '#f97316', pillar: 'Needs' },
+      { id: 'Groceries', name: 'Groceries', type: 'Expense', color: '#10b981', pillar: 'Needs' },
+      { id: 'Transport', name: 'Transport', type: 'Expense', color: '#3b82f6', pillar: 'Needs' },
+      { id: 'Bills', name: 'Bills', type: 'Expense', color: '#eab308', pillar: 'Needs' },
+      { id: 'Shopping', name: 'Shopping', type: 'Expense', color: '#ec4899', pillar: 'Wants' },
+      { id: 'Entertainment', name: 'Entertainment', type: 'Expense', color: '#8b5cf6', pillar: 'Wants' },
+      { id: 'Health', name: 'Health', type: 'Expense', color: '#ef4444', pillar: 'Extra' },
+      { id: 'Education', name: 'Education', type: 'Expense', color: '#06b6d4', pillar: 'Culture' },
+      { id: 'Salary', name: 'Salary', type: 'Income', color: '#22c55e', pillar: 'Income' },
+      { id: 'Freelance', name: 'Freelance', type: 'Income', color: '#14b8a6', pillar: 'Income' },
+      { id: 'Investments', name: 'Investments', type: 'Income', color: '#6366f1', pillar: 'Culture' },
+      { id: 'Other', name: 'Other', type: 'Expense', color: '#64748b', pillar: 'Extra' },
+    ];
+
+    const PAYMENT_METHODS = ['UPI', 'Card', 'Cash', 'Bank Transfer', 'Wallet'];
+
+    function getTodayISO() {
+      const d = new Date();
+      const offset = d.getTimezoneOffset();
+      const local = new Date(d.getTime() - offset * 60000);
+      return local.toISOString().split('T')[0];
+    }
+
+    function getYesterdayISO() {
+      const d = new Date();
+      d.setDate(d.getDate() - 1);
+      const offset = d.getTimezoneOffset();
+      const local = new Date(d.getTime() - offset * 60000);
+      return local.toISOString().split('T')[0];
+    }
+
+    function getMonthKey(dateStr) {
+      return (dateStr || getTodayISO()).slice(0, 7);
+    }
+
+    function formatMonthLabel(ym) {
+      if (!ym) return '';
+      const [y, m] = ym.split('-');
+      const dt = new Date(Number(y), Number(m) - 1, 1);
+      return dt.toLocaleDateString('en-US', { month: 'short', year: 'numeric' });
+    }
+
+    // Smart Multilingual On-Device Voice Parser
+    function parseVoiceTransaction(rawText, langCode = 'en-IN') {
+      const text = (rawText || '').trim();
+      const lower = text.toLowerCase();
+
+      // 1. Extract Amount (handles ₹, Rs, commas, k/thousand, lakh)
+      let amount = 0;
+      const lakhMatch = lower.match(/(\d+(?:\.\d+)?)\s*(?:lakh|lac|लाख|லட்சம்|ಲಕ್ಷ|లక్ష|ലക്ഷം)/i);
+      const kMatch = lower.match(/(\d+(?:\.\d+)?)\s*(?:k|thousand|हज़ार|हजार|ஆயிரம்|ಸಾವಿರ|వేలు|ആയിരം)\b/i);
+      const numMatch = lower.replace(/,/g, '').match(/(\d+(?:\.\d+)?)/);
+
+      if (lakhMatch) {
+        amount = Math.round(parseFloat(lakhMatch[1]) * 100000);
+      } else if (kMatch) {
+        amount = Math.round(parseFloat(kMatch[1]) * 1000);
+      } else if (numMatch) {
+        amount = parseFloat(numMatch[1]);
+      }
+
+      // 2. Detect Type: Income vs Expense across 6 languages
+      const incomeKeywords = [
+        'received', 'salary', 'got', 'earned', 'income', 'bonus', 'refund', 'credited', 'dividend', 'freelance',
+        'वेतन', 'मिला', 'प्राप्त', 'आय', 'कमाया',
+        'சம்பளம்', 'வந்தது', 'பெற்றேன்', 'வருமானம்',
+        'ಸಂಬಳ', 'ಬಂದಿದೆ', 'ಪಡೆದೆ', 'ಆದಾಯ',
+        'జీతం', 'వచ్చింది', 'అందుకున్నాను', 'ఆదాయం',
+        'ശമ്പളം', 'ലഭിച്ചു', 'കിട്ടി', 'വരുമാനം'
+      ];
+      const isIncome = incomeKeywords.some((kw) => lower.includes(kw));
+      const type = isIncome ? 'Income' : 'Expense';
+
+      // 3. Detect Date (Yesterday vs Today) across 6 languages
+      const yesterdayKeywords = ['yesterday', 'कल', 'நேற்று', 'ನಿನ್ನೆ', 'నిన్న', 'ഇന്നലെ'];
+      const date = yesterdayKeywords.some((kw) => lower.includes(kw)) ? getYesterdayISO() : getTodayISO();
+
+      // 4. Detect Payment Method
+      let paymentMethod = 'UPI';
+      if (/\b(card|credit|debit|कार्ड|கார்டு|ಕಾರ್ಡ್|కార్డు|കാർഡ്)\b/i.test(lower)) paymentMethod = 'Card';
+      else if (/\b(cash|नकद|ரொக்கம்|ನಗದು|నగదు|പണം)\b/i.test(lower)) paymentMethod = 'Cash';
+      else if (/\b(bank|transfer|neft|imps|rtgs|बैंक|வங்கி|ಬ್ಯಾಂಕ್|బ్యాంకు|ബാങ്ക്)\b/i.test(lower)) paymentMethod = 'Bank Transfer';
+
+      // 5. Auto-assign Category across 6 languages
+      let category = isIncome ? 'Salary' : 'Food';
+      const categoryRules = [
+        { cat: 'Salary', keys: ['salary', 'paycheck', 'stipend', 'वेतन', 'சம்பளம்', 'ಸಂಬಳ', 'జీతం', 'ശമ്പളം'] },
+        { cat: 'Freelance', keys: ['freelance', 'client', 'project', 'consulting', 'बोनस', 'फ्रीलांस'] },
+        { cat: 'Investments', keys: ['dividend', 'interest', 'stock', 'mutual fund', 'return', 'निवेश'] },
+        { cat: 'Groceries', keys: ['grocery', 'groceries', 'vegetables', 'fruits', 'milk', 'supermarket', 'किराना', 'सब्जी', 'மளிகை', 'ದಿನಸಿ', 'కిరాణా', 'പലചരക്ക്'] },
+        { cat: 'Food', keys: ['food', 'lunch', 'dinner', 'breakfast', 'coffee', 'tea', 'restaurant', 'cafe', 'pizza', 'burger', 'meal', 'खाना', 'खाने', 'चाय', 'உணவு', 'காபி', 'ಊಟ', 'ತಿಂಡಿ', 'భోజనం', 'టిఫిన్', 'ഭക്ഷണം', 'ചായ'] },
+        { cat: 'Transport', keys: ['uber', 'ola', 'cab', 'taxi', 'auto', 'bus', 'train', 'metro', 'petrol', 'fuel', 'parking', 'कैब', 'पेट्रोल', 'பயணம்', 'பெட்ரோல்', 'ಪ್ರಯಾಣ', 'ಪೆಟ್ರೋಲ್', 'ప్రయాణం', 'పెట్రోల్', 'യാത്ര', 'പെട്രോൾ'] },
+        { cat: 'Bills', keys: ['bill', 'electricity', 'water', 'internet', 'wifi', 'recharge', 'rent', 'gas', 'broadband', 'बिजली', 'बिल', 'கட்டணம்', 'ಬಿಲ್', 'బిల్లు', 'ബിൽ'] },
+        { cat: 'Shopping', keys: ['shop', 'shopping', 'clothes', 'shirt', 'shoes', 'amazon', 'flipkart', 'bought', 'खरीदा', 'शॉपिंग', 'வாங்கினேன்', 'ಖರೀದಿಸಿದೆ', 'కొన్నాను', 'വാങ്ങി'] },
+        { cat: 'Entertainment', keys: ['movie', 'cinema', 'netflix', 'spotify', 'game', 'concert', 'outing', 'फिल्म', 'सिनेमा', 'திரைப்படம்', 'ಸಿನಿಮಾ', 'సినిమా', 'സിനിമ'] },
+        { cat: 'Health', keys: ['doctor', 'medicine', 'pharmacy', 'hospital', 'medical', 'gym', 'दवा', 'डॉक्टर', 'மருந்து', 'ಔಷಧಿ', 'మందులు', 'മരുന്ന്'] },
+        { cat: 'Education', keys: ['book', 'course', 'class', 'tuition', 'school', 'college', 'किताब', 'पुस्तक', 'புத்தகம்', 'ಪುಸ್ತಕ', 'పుస్తకం', 'പുസ്തകം'] },
+      ];
+
+      for (const rule of categoryRules) {
+        if (rule.keys.some((k) => lower.includes(k))) {
+          category = rule.cat;
+          break;
+        }
+      }
+
+      // Clean description
+      const description = text
+        ? text.charAt(0).toUpperCase() + text.slice(1)
+        : `${category} Entry`;
+
+      return {
+        date,
+        description,
+        category,
+        paymentMethod,
+        type,
+        amount: amount || 0,
+      };
+    }
+
+    // =========================================================================
+    // 4. INDEXEDDB STORAGE ENGINE (DEXIE.JS WITH LOCALSTORAGE FALLBACK)
+    // =========================================================================
+    class VaultStorage {
+      constructor() {
+        this.useFallback = false;
+        this.db = null;
+        try {
+          if (window.Dexie) {
+            this.db = new Dexie('KakeiboVaultDB');
+            this.db.version(1).stores({
+              transactions: '++id, date, category, type, paymentMethod',
+              goals: '++id, pillar, title, targetDate',
+              categories: 'id, name, type',
+              meta: 'key'
+            });
+          } else {
+            this.useFallback = true;
+          }
+        } catch (err) {
+          console.warn('IndexedDB unavailable, using localStorage fallback:', err);
+          this.useFallback = true;
+        }
+      }
+
+      _getFallbackStore() {
+        try {
+          const raw = localStorage.getItem('KakeiboVault_FallbackStore');
+          return raw ? JSON.parse(raw) : { transactions: [], goals: [], categories: [], monthlySavingsTarget: 10000 };
+        } catch {
+          return { transactions: [], goals: [], categories: [], monthlySavingsTarget: 10000 };
+        }
+      }
+
+      _saveFallbackStore(data) {
+        localStorage.setItem('KakeiboVault_FallbackStore', JSON.stringify(data));
+      }
+
+      _generateDemoSeed() {
+        const now = new Date();
+        const ym = (monthsAgo) => {
+          const d = new Date(now.getFullYear(), now.getMonth() - monthsAgo, 1);
+          return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+        };
+        const today = getTodayISO();
+        const yest = getYesterdayISO();
+
+        const transactions = [
+          { date: `${ym(0)}-01`, description: 'Monthly Salary Credit', category: 'Salary', paymentMethod: 'Bank Transfer', type: 'Income', amount: 75000 },
+          { date: `${ym(0)}-03`, description: 'House Rent & Maintenance', category: 'Bills', paymentMethod: 'Bank Transfer', type: 'Expense', amount: 18500 },
+          { date: `${ym(0)}-05`, description: 'Weekly Organic Groceries', category: 'Groceries', paymentMethod: 'UPI', type: 'Expense', amount: 3450 },
+          { date: `${ym(0)}-08`, description: 'Electricity & Fiber Internet', category: 'Bills', paymentMethod: 'UPI', type: 'Expense', amount: 2350 },
+          { date: yest, description: 'Metro Card & Cab Commute', category: 'Transport', paymentMethod: 'UPI', type: 'Expense', amount: 980 },
+          { date: today, description: 'Artisanal Coffee & Lunch', category: 'Food', paymentMethod: 'UPI', type: 'Expense', amount: 640 },
+          { date: today, description: 'UI Consulting Freelance', category: 'Freelance', paymentMethod: 'Bank Transfer', type: 'Income', amount: 12000 },
+          { date: `${ym(0)}-10`, description: 'Weekend Cinema & Dining', category: 'Entertainment', paymentMethod: 'Card', type: 'Expense', amount: 1850 },
+
+          // Past 5 months for 6-month Bar Chart
+          { date: `${ym(1)}-01`, description: 'Monthly Salary', category: 'Salary', paymentMethod: 'Bank Transfer', type: 'Income', amount: 75000 },
+          { date: `${ym(1)}-12`, description: 'Living & Groceries', category: 'Groceries', paymentMethod: 'UPI', type: 'Expense', amount: 39200 },
+          { date: `${ym(2)}-01`, description: 'Monthly Salary', category: 'Salary', paymentMethod: 'Bank Transfer', type: 'Income', amount: 72000 },
+          { date: `${ym(2)}-15`, description: 'Bills & Travel', category: 'Transport', paymentMethod: 'Card', type: 'Expense', amount: 44500 },
+          { date: `${ym(3)}-01`, description: 'Monthly Salary', category: 'Salary', paymentMethod: 'Bank Transfer', type: 'Income', amount: 72000 },
+          { date: `${ym(3)}-18`, description: 'Monthly Household Spend', category: 'Bills', paymentMethod: 'UPI', type: 'Expense', amount: 36800 },
+          { date: `${ym(4)}-01`, description: 'Monthly Salary', category: 'Salary', paymentMethod: 'Bank Transfer', type: 'Income', amount: 70000 },
+          { date: `${ym(4)}-14`, description: 'Shopping & Essentials', category: 'Shopping', paymentMethod: 'Card', type: 'Expense', amount: 41000 },
+          { date: `${ym(5)}-01`, description: 'Monthly Salary', category: 'Salary', paymentMethod: 'Bank Transfer', type: 'Income', amount: 70000 },
+          { date: `${ym(5)}-20`, description: 'Household & Food', category: 'Food', paymentMethod: 'UPI', type: 'Expense', amount: 35500 },
+        ];
+
+        const futureDate = (monthsAhead) => {
+          const d = new Date(now.getFullYear(), now.getMonth() + monthsAhead, 28);
+          return d.toISOString().split('T')[0];
+        };
+
+        const goals = [
+          { pillar: '1. Needs (Survival)', title: 'Essential Monthly Reserve', targetAmount: 25000, savedAmount: 18500, targetDate: futureDate(1) },
+          { pillar: '2. Wants (Optional)', title: 'Entertainment & Leisure', targetAmount: 2500, savedAmount: 1850, targetDate: futureDate(1) },
+          { pillar: '3. Culture & Growth', title: 'Investments & Skill Growth', targetAmount: 10000, savedAmount: 7500, targetDate: futureDate(2) },
+          { pillar: '4. Extra / Unexpected', title: 'Unforeseen & Emergency Fund', targetAmount: 5000, savedAmount: 4200, targetDate: futureDate(2) },
+        ];
+
+        return { transactions, goals, categories: DEFAULT_CATEGORIES };
+      }
+
+      async seedIfEmpty(force = false) {
+        if (!this.useFallback && this.db) {
+          try {
+            const count = await this.db.transactions.count();
+            if (count === 0 || force) {
+              const seed = this._generateDemoSeed();
+              await this.db.transactions.clear();
+              await this.db.goals.clear();
+              await this.db.categories.clear();
+              await this.db.transactions.bulkAdd(seed.transactions);
+              await this.db.goals.bulkAdd(seed.goals);
+              await this.db.categories.bulkPut(seed.categories);
+              const existingTarget = await this.db.meta.get('monthlySavingsTarget');
+              if (!existingTarget || force) {
+                await this.db.meta.put({ key: 'monthlySavingsTarget', value: 10000 });
+              }
+            }
+            return;
+          } catch (e) {
+            console.warn('Dexie error, falling back to localStorage:', e);
+            this.useFallback = true;
+          }
+        }
+        const store = this._getFallbackStore();
+        if (store.transactions.length === 0 || force) {
+          const seed = this._generateDemoSeed();
+          let idCounter = 1;
+          this._saveFallbackStore({
+            transactions: seed.transactions.map((t) => ({ ...t, id: idCounter++ })),
+            goals: seed.goals.map((g) => ({ ...g, id: idCounter++ })),
+            categories: seed.categories,
+            monthlySavingsTarget: 10000
+          });
+        }
+      }
+
+      async getAllData() {
+        if (!this.useFallback && this.db) {
+          const [transactions, goals, categories, targetMeta] = await Promise.all([
+            this.db.transactions.toArray(),
+            this.db.goals.toArray(),
+            this.db.categories.toArray(),
+            this.db.meta.get('monthlySavingsTarget')
+          ]);
+          return {
+            transactions: transactions.sort((a, b) => b.date.localeCompare(a.date) || b.id - a.id),
+            goals,
+            categories: categories.length ? categories : DEFAULT_CATEGORIES,
+            monthlySavingsTarget: targetMeta && typeof targetMeta.value === 'number' ? targetMeta.value : 10000
+          };
+        }
+        const s = this._getFallbackStore();
+        return {
+          transactions: s.transactions.sort((a, b) => b.date.localeCompare(a.date)),
+          goals: s.goals,
+          categories: s.categories.length ? s.categories : DEFAULT_CATEGORIES,
+          monthlySavingsTarget: typeof s.monthlySavingsTarget === 'number' ? s.monthlySavingsTarget : 10000
+        };
+      }
+
+      async setMonthlySavingsTarget(amount) {
+        const cleanVal = Math.max(0, Number(amount) || 0);
+        if (!this.useFallback && this.db) {
+          await this.db.meta.put({ key: 'monthlySavingsTarget', value: cleanVal });
+          return cleanVal;
+        }
+        const s = this._getFallbackStore();
+        s.monthlySavingsTarget = cleanVal;
+        this._saveFallbackStore(s);
+        return cleanVal;
+      }
+
+      async addTransaction(tx) {
+        const record = {
+          date: tx.date || getTodayISO(),
+          description: (tx.description || 'Untitled').trim(),
+          category: tx.category || 'Other',
+          paymentMethod: tx.paymentMethod || 'UPI',
+          type: tx.type === 'Income' ? 'Income' : 'Expense',
+          amount: Math.max(0, Number(tx.amount) || 0),
+        };
+        if (!this.useFallback && this.db) {
+          const id = await this.db.transactions.add(record);
+          return { ...record, id };
+        }
+        const s = this._getFallbackStore();
+        const id = Date.now();
+        s.transactions.unshift({ ...record, id });
+        this._saveFallbackStore(s);
+        return { ...record, id };
+      }
+
+      async updateTransaction(id, updates) {
+        if (!this.useFallback && this.db) {
+          await this.db.transactions.update(id, updates);
+          return;
+        }
+        const s = this._getFallbackStore();
+        s.transactions = s.transactions.map((t) => (t.id === id ? { ...t, ...updates } : t));
+        this._saveFallbackStore(s);
+      }
+
+      async deleteTransaction(id) {
+        if (!this.useFallback && this.db) {
+          await this.db.transactions.delete(id);
+          return;
+        }
+        const s = this._getFallbackStore();
+        s.transactions = s.transactions.filter((t) => t.id !== id);
+        this._saveFallbackStore(s);
+      }
+
+      async saveGoal(goal) {
+        const clean = {
+          pillar: goal.pillar || '1. Needs (Survival)',
+          title: (goal.title || 'Kakeibo Goal').trim(),
+          targetAmount: Math.max(0, Number(goal.targetAmount) || 0),
+          savedAmount: Math.max(0, Number(goal.savedAmount) || 0),
+          targetDate: goal.targetDate || getTodayISO(),
+        };
+        if (!this.useFallback && this.db) {
+          if (goal.id) {
+            await this.db.goals.update(goal.id, clean);
+            return { ...clean, id: goal.id };
+          }
+          const id = await this.db.goals.add(clean);
+          return { ...clean, id };
+        }
+        const s = this._getFallbackStore();
+        if (goal.id) {
+          s.goals = s.goals.map((g) => (g.id === goal.id ? { ...clean, id: goal.id } : g));
+        } else {
+          s.goals.push({ ...clean, id: Date.now() });
+        }
+        this._saveFallbackStore(s);
+      }
+
+      async deleteGoal(id) {
+        if (!this.useFallback && this.db) {
+          await this.db.goals.delete(id);
+          return;
+        }
+        const s = this._getFallbackStore();
+        s.goals = s.goals.filter((g) => g.id !== id);
+        this._saveFallbackStore(s);
+      }
+
+      async importBackup(payload) {
+        const txs = Array.isArray(payload.transactions) ? payload.transactions : [];
+        const gls = Array.isArray(payload.goals) ? payload.goals : [];
+        const cats = Array.isArray(payload.categories) && payload.categories.length ? payload.categories : DEFAULT_CATEGORIES;
+        const target = typeof payload.monthlySavingsTarget === 'number' ? payload.monthlySavingsTarget : 10000;
+
+        if (!this.useFallback && this.db) {
+          await this.db.transactions.clear();
+          await this.db.goals.clear();
+          await this.db.categories.clear();
+          if (txs.length) await this.db.transactions.bulkAdd(txs.map(({ id, ...rest }) => rest));
+          if (gls.length) await this.db.goals.bulkAdd(gls.map(({ id, ...rest }) => rest));
+          await this.db.categories.bulkPut(cats);
+          await this.db.meta.put({ key: 'monthlySavingsTarget', value: target });
+          return;
+        }
+        let idx = 1;
+        this._saveFallbackStore({
+          transactions: txs.map((t) => ({ ...t, id: idx++ })),
+          goals: gls.map((g) => ({ ...g, id: idx++ })),
+          categories: cats,
+          monthlySavingsTarget: target
+        });
+      }
+    }
+
+    const vaultDB = new VaultStorage();
+
+    // =========================================================================
+    // 5. INLINE SVG ICONS (ZERO EXTERNAL ICON DEPENDENCY)
+    // =========================================================================
+    function Icon({ name, className = 'w-5 h-5' }) {
+      const icons = {
+        mic: <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 1a3 3 0 00-3 3v8a3 3 0 006 0V4a3 3 0 00-3-3zM19 10v2a7 7 0 01-14 0v-2M12 19v4M8 23h8" />,
+        plus: <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 4v16m8-8H4" />,
+        dashboard: <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M4 6a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2H6a2 2 0 01-2-2V6zm10 0a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a2 2 0 01-2-2V6zM4 16a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2H6a2 2 0 01-2-2v-2zm10 0a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a2 2 0 01-2-2v-2z" />,
+        table: <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M3 10h18M3 14h18m-9-4v8m-7 0h14a2 2 0 002-2V8a2 2 0 00-2-2H5a2 2 0 00-2 2v8a2 2 0 002 2z" />,
+        shield: <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z" />,
+        sun: <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 3v1m0 16v1m9-9h-1M4 12H3m15.364 6.364l-.707-.707M6.343 6.343l-.707-.707m12.728 0l-.707.707M6.343 17.657l-.707.707M16 12a4 4 0 11-8 0 4 4 0 018 0z" />,
+        moon: <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M20.354 15.354A9 9 0 018.646 3.646 9.003 9.003 0 0012 21a9.003 9.003 0 008.354-5.646z" />,
+        download: <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" />,
+        upload: <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12" />,
+        trash: <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />,
+        sparkle: <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M5 3v4M3 5h4M6 17v4m-2-2h4m5-16l2.286 6.857L21 12l-5.714 2.143L13 21l-2.286-6.857L5 12l5.714-2.143L13 3z" />,
+        close: <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M6 18L18 6M6 6l12 12" />,
+        check: <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M5 13l4 4L19 7" />,
+        edit: <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" />,
+        search: <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />,
+      };
+      return (
+        <svg className={className} fill="none" stroke="currentColor" viewBox="0 0 24 24">
+          {icons[name] || null}
+        </svg>
+      );
+    }
+
+    // =========================================================================
+    // 6. VOICE & MANUAL ENTRY MODAL (ON-DEVICE WEB SPEECH API)
+    // =========================================================================
+    function EntryModal({ isOpen, initialMode, lang, currency, categories, t, onClose, onSave }) {
+      const [mode, setMode] = useState(initialMode || 'voice');
+      const [isListening, setIsListening] = useState(false);
+      const [transcript, setTranscript] = useState('');
+      const [speechError, setSpeechError] = useState('');
+      const [form, setForm] = useState({
+        date: getTodayISO(),
+        description: '',
+        category: 'Food',
+        paymentMethod: 'UPI',
+        type: 'Expense',
+        amount: '',
+      });
+
+      const recognitionRef = useRef(null);
+      const currSymbol = getCurrencySymbol(currency);
+
+      useEffect(() => {
+        if (isOpen) {
+          setMode(initialMode || 'voice');
+          setTranscript('');
+          setSpeechError('');
+          setForm({
+            date: getTodayISO(),
+            description: '',
+            category: 'Food',
+            paymentMethod: 'UPI',
+            type: 'Expense',
+            amount: '',
+          });
+        } else if (recognitionRef.current) {
+          try { recognitionRef.current.stop(); } catch {}
+        }
+      }, [isOpen, initialMode]);
+
+      const applyTranscript = useCallback((spoken) => {
+        setTranscript(spoken);
+        const parsed = parseVoiceTransaction(spoken, lang);
+        setForm({
+          date: parsed.date,
+          description: parsed.description,
+          category: parsed.category,
+          paymentMethod: parsed.paymentMethod,
+          type: parsed.type,
+          amount: parsed.amount ? String(parsed.amount) : '',
+        });
+      }, [lang]);
+
+      const startListening = () => {
+        setSpeechError('');
+        const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+        if (!SpeechRecognition) {
+          setSpeechError('Speech recognition is not supported in this browser. Try tapping a sample phrase below or switch to Manual Entry.');
+          return;
+        }
+        try {
+          if (recognitionRef.current) {
+            try { recognitionRef.current.stop(); } catch {}
+          }
+          const recognition = new SpeechRecognition();
+          recognition.lang = lang || 'en-IN';
+          recognition.interimResults = true;
+          recognition.maxAlternatives = 1;
+
+          recognition.onstart = () => setIsListening(true);
+          recognition.onresult = (event) => {
+            let text = '';
+            for (let i = 0; i < event.results.length; i++) {
+              text += event.results[i][0].transcript;
+            }
+            applyTranscript(text);
+          };
+          recognition.onerror = (event) => {
+            setIsListening(false);
+            if (event.error === 'not-allowed') {
+              setSpeechError('Microphone permission blocked. Please allow microphone access in browser settings or test a sample phrase below.');
+            } else if (event.error === 'no-speech') {
+              setSpeechError('No speech detected. Tap the mic again or choose a sample phrase below.');
+            } else {
+              setSpeechError(`Voice input status: ${event.error}. You can edit fields manually below.`);
+            }
+          };
+          recognition.onend = () => setIsListening(false);
+
+          recognitionRef.current = recognition;
+          recognition.start();
+        } catch (err) {
+          setIsListening(false);
+          setSpeechError('Could not start microphone. Use sample phrases or manual entry.');
+        }
+      };
+
+      const stopListening = () => {
+        if (recognitionRef.current) {
+          try { recognitionRef.current.stop(); } catch {}
+        }
+        setIsListening(false);
+      };
+
+      const handleSubmit = (e) => {
+        e.preventDefault();
+        const amt = parseFloat(form.amount);
+        if (!amt || amt <= 0) {
+          setSpeechError('Please enter a valid amount greater than 0.');
+          return;
+        }
+        onSave({
+          ...form,
+          amount: amt,
+          description: form.description.trim() || `${form.category} (${form.type})`,
+        });
+        onClose();
+      };
+
+      if (!isOpen) return null;
+
+      return (
+        <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-slate-950/75 backdrop-blur-sm p-0 sm:p-4">
+          <div className="w-full max-w-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-t-3xl sm:rounded-3xl shadow-2xl overflow-hidden max-h-[92vh] flex flex-col">
+            {/* Modal Header */}
+            <div className="flex items-center justify-between px-5 py-4 border-b border-slate-200 dark:border-slate-800">
+              <div className="flex items-center gap-2 bg-slate-100 dark:bg-slate-800 p-1 rounded-xl">
+                <button
+                  type="button"
+                  onClick={() => setMode('voice')}
+                  className={`px-3 py-1.5 rounded-lg text-xs font-bold transition cursor-pointer ${
+                    mode === 'voice'
+                      ? 'bg-indigo-600 text-white shadow-sm'
+                      : 'text-slate-600 dark:text-slate-300'
+                  }`}
+                >
+                  🎙️ {t.voiceBtn}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => { stopListening(); setMode('manual'); }}
+                  className={`px-3 py-1.5 rounded-lg text-xs font-bold transition cursor-pointer ${
+                    mode === 'manual'
+                      ? 'bg-indigo-600 text-white shadow-sm'
+                      : 'text-slate-600 dark:text-slate-300'
+                  }`}
+                >
+                  ✍️ {t.manualBtn}
+                </button>
+              </div>
+              <button
+                type="button"
+                onClick={onClose}
+                className="p-2 rounded-xl text-slate-400 hover:text-slate-600 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
+              >
+                <Icon name="close" className="w-5 h-5" />
+              </button>
+            </div>
+
+            <div className="p-5 overflow-y-auto space-y-4">
+              {mode === 'voice' && (
+                <div className="bg-slate-50 dark:bg-slate-950/70 border border-slate-200/80 dark:border-slate-800 rounded-2xl p-4 text-center space-y-3">
+                  <div className="flex justify-center">
+                    <button
+                      type="button"
+                      onClick={isListening ? stopListening : startListening}
+                      className={`relative w-16 h-16 rounded-full flex items-center justify-center text-white shadow-lg transition transform active:scale-95 cursor-pointer ${
+                        isListening ? 'bg-rose-600 mic-pulse' : 'bg-gradient-to-tr from-indigo-600 to-emerald-500'
+                      }`}
+                    >
+                      <Icon name="mic" className="w-7 h-7" />
+                    </button>
+                  </div>
+                  <p className="text-xs font-semibold text-slate-600 dark:text-slate-300">
+                    {isListening
+                      ? `Listening (${lang})... Speak amount, item & category`
+                      : `Tap mic to speak in ${LANGUAGES.find((l) => l.code === lang)?.native || 'English'}`}
+                  </p>
+
+                  {transcript && (
+                    <div className="p-2.5 rounded-xl bg-indigo-50 dark:bg-indigo-950/50 border border-indigo-200 dark:border-indigo-800 text-xs font-medium text-indigo-800 dark:text-indigo-200">
+                      “{transcript}”
+                    </div>
+                  )}
+
+                  {/* Quick Sample Phrases */}
+                  <div className="pt-1 text-left">
+                    <p className="text-[11px] font-semibold text-slate-400 mb-1.5">{t.samplePhrasesLabel}</p>
+                    <div className="flex flex-wrap gap-1.5">
+                      {(t.samples || []).map((sample, idx) => (
+                        <button
+                          key={idx}
+                          type="button"
+                          onClick={() => applyTranscript(sample)}
+                          className="text-[11px] px-2.5 py-1 rounded-lg bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:border-indigo-500 transition text-left cursor-pointer"
+                        >
+                          “{sample}”
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                </div>
+              )}
+
+              {speechError && (
+                <div className="p-3 rounded-xl bg-amber-50 dark:bg-amber-950/40 border border-amber-300/70 dark:border-amber-800 text-xs text-amber-800 dark:text-amber-200">
+                  {speechError}
+                </div>
+              )}
+
+              {/* Confirmation / Edit Form */}
+              <form onSubmit={handleSubmit} className="space-y-3">
+                <div className="grid grid-cols-2 gap-3">
+                  <div>
+                    <label className="block text-[11px] font-bold uppercase tracking-wider text-slate-500 mb-1">Type</label>
+                    <div className="grid grid-cols-2 gap-1 bg-slate-100 dark:bg-slate-800 p-1 rounded-xl">
+                      {['Expense', 'Income'].map((tp) => (
+                        <button
+                          key={tp}
+                          type="button"
+                          onClick={() => setForm((f) => ({ ...f, type: tp }))}
+                          className={`py-1.5 rounded-lg text-xs font-bold transition cursor-pointer ${
+                            form.type === tp
+                              ? tp === 'Expense'
+                                ? 'bg-rose-600 text-white'
+                                : 'bg-emerald-600 text-white'
+                              : 'text-slate-600 dark:text-slate-300'
+                          }`}
+                        >
+                          {tp}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+
+                  <div>
+                    <label className="block text-[11px] font-bold uppercase tracking-wider text-slate-500 mb-1">
+                      Amount ({currSymbol})
+                    </label>
+                    <input
+                      type="number"
+                      step="any"
+                      min="0"
+                      required
+                      placeholder="0"
+                      value={form.amount}
+                      onChange={(e) => setForm((f) => ({ ...f, amount: e.target.value }))}
+                      className="w-full px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 text-sm font-extrabold tabular-nums focus:outline-none focus:border-indigo-500"
+                    />
+                  </div>
+                </div>
+
+                <div>
+                  <label className="block text-[11px] font-bold uppercase tracking-wider text-slate-500 mb-1">Description</label>
+                  <input
+                    type="text"
+                    placeholder="e.g., Lunch, Groceries, Monthly Salary"
+                    value={form.description}
+                    onChange={(e) => setForm((f) => ({ ...f, description: e.target.value }))}
+                    className="w-full px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 text-sm focus:outline-none focus:border-indigo-500"
+                  />
+                </div>
+
+                <div className="grid grid-cols-3 gap-2.5">
+                  <div>
+                    <label className="block text-[11px] font-bold uppercase tracking-wider text-slate-500 mb-1">Category</label>
+                    <select
+                      value={form.category}
+                      onChange={(e) => setForm((f) => ({ ...f, category: e.target.value }))}
+                      className="w-full px-2.5 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 text-xs font-semibold focus:outline-none focus:border-indigo-500"
+                    >
+                      {categories.map((c) => (
+                        <option key={c.id} value={c.name}>{c.name}</option>
+                      ))}
+                    </select>
+                  </div>
+
+                  <div>
+                    <label className="block text-[11px] font-bold uppercase tracking-wider text-slate-500 mb-1">Method</label>
+                    <select
+                      value={form.paymentMethod}
+                      onChange={(e) => setForm((f) => ({ ...f, paymentMethod: e.target.value }))}
+                      className="w-full px-2.5 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 text-xs font-semibold focus:outline-none focus:border-indigo-500"
+                    >
+                      {PAYMENT_METHODS.map((m) => (
+                        <option key={m} value={m}>{m}</option>
+                      ))}
+                    </select>
+                  </div>
+
+                  <div>
+                    <label className="block text-[11px] font-bold uppercase tracking-wider text-slate-500 mb-1">Date</label>
+                    <input
+                      type="date"
+                      value={form.date}
+                      onChange={(e) => setForm((f) => ({ ...f, date: e.target.value }))}
+                      className="w-full px-2 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 text-xs font-semibold focus:outline-none focus:border-indigo-500"
+                    />
+                  </div>
+                </div>
+
+                <div className="pt-2 flex items-center justify-end gap-2">
+                  <button
+                    type="button"
+                    onClick={onClose}
+                    className="px-4 py-2.5 rounded-xl text-xs font-bold text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="submit"
+                    className="px-5 py-2.5 rounded-xl text-xs font-bold bg-indigo-600 hover:bg-indigo-500 text-white shadow-md shadow-indigo-500/25 cursor-pointer"
+                  >
+                    Save to Local Vault
+                  </button>
+                </div>
+              </form>
+            </div>
+          </div>
+        </div>
+      );
+    }
+
+    // =========================================================================
+    // 7. GOAL MODAL (ADD / EDIT KAKEIBO PILLAR GOAL)
+    // =========================================================================
+    function GoalModal({ isOpen, goal, currency, onClose, onSave }) {
+      const [form, setForm] = useState({
+        pillar: '1. Needs (Survival)',
+        title: '',
+        targetAmount: '',
+        savedAmount: '',
+        targetDate: getTodayISO(),
+      });
+
+      useEffect(() => {
+        if (isOpen) {
+          if (goal) {
+            setForm({
+              id: goal.id,
+              pillar: goal.pillar || '1. Needs (Survival)',
+              title: goal.title || '',
+              targetAmount: String(goal.targetAmount || ''),
+              savedAmount: String(goal.savedAmount || 0),
+              targetDate: goal.targetDate || getTodayISO(),
+            });
+          } else {
+            const nextMonth = new Date();
+            nextMonth.setMonth(nextMonth.getMonth() + 2);
+            setForm({
+              pillar: '1. Needs (Survival)',
+              title: '',
+              targetAmount: '15000',
+              savedAmount: '0',
+              targetDate: nextMonth.toISOString().split('T')[0],
+            });
+          }
+        }
+      }, [isOpen, goal]);
+
+      if (!isOpen) return null;
+      const currSymbol = getCurrencySymbol(currency);
+
+      const handleSubmit = (e) => {
+        e.preventDefault();
+        onSave({
+          ...form,
+          targetAmount: parseFloat(form.targetAmount) || 0,
+          savedAmount: parseFloat(form.savedAmount) || 0,
+        });
+        onClose();
+      };
+
+      return (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/75 backdrop-blur-sm p-4">
+          <div className="w-full max-w-md bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl p-5 shadow-2xl">
+            <div className="flex items-center justify-between mb-4">
+              <h3 className="text-base font-extrabold">{goal ? 'Edit Kakeibo Pillar / Goal' : 'New Kakeibo Pillar / Goal'}</h3>
+              <button onClick={onClose} className="p-1.5 rounded-xl text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer">
+                <Icon name="close" className="w-5 h-5" />
+              </button>
+            </div>
+            <form onSubmit={handleSubmit} className="space-y-3">
+              <div>
+                <label className="block text-[11px] font-bold uppercase text-slate-500 mb-1">Kakeibo Pillar</label>
+                <select
+                  value={form.pillar}
+                  onChange={(e) => setForm((f) => ({ ...f, pillar: e.target.value }))}
+                  className="w-full px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 text-xs font-semibold"
+                >
+                  <option value="1. Needs (Survival)">1. Needs (Survival)</option>
+                  <option value="2. Wants (Optional)">2. Wants (Optional)</option>
+                  <option value="3. Culture & Growth">3. Culture & Growth</option>
+                  <option value="4. Extra / Unexpected">4. Extra / Unexpected</option>
+                </select>
+              </div>
+              <div>
+                <label className="block text-[11px] font-bold uppercase text-slate-500 mb-1">Goal / Budget Title</label>
+                <input
+                  type="text"
+                  required
+                  placeholder="e.g., Emergency Fund, Holiday, Investments"
+                  value={form.title}
+                  onChange={(e) => setForm((f) => ({ ...f, title: e.target.value }))}
+                  className="w-full px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 text-sm"
+                />
+              </div>
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-[11px] font-bold uppercase text-slate-500 mb-1">Target ({currSymbol})</label>
+                  <input
+                    type="number"
+                    required
+                    min="1"
+                    value={form.targetAmount}
+                    onChange={(e) => setForm((f) => ({ ...f, targetAmount: e.target.value }))}
+                    className="w-full px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 text-sm font-bold tabular-nums"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[11px] font-bold uppercase text-slate-500 mb-1">Allocated ({currSymbol})</label>
+                  <input
+                    type="number"
+                    min="0"
+                    value={form.savedAmount}
+                    onChange={(e) => setForm((f) => ({ ...f, savedAmount: e.target.value }))}
+                    className="w-full px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 text-sm font-bold tabular-nums"
+                  />
+                </div>
+              </div>
+              <div>
+                <label className="block text-[11px] font-bold uppercase text-slate-500 mb-1">Target Date</label>
+                <input
+                  type="date"
+                  required
+                  value={form.targetDate}
+                  onChange={(e) => setForm((f) => ({ ...f, targetDate: e.target.value }))}
+                  className="w-full px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 text-xs font-semibold"
+                />
+              </div>
+              <div className="pt-2 flex justify-end gap-2">
+                <button type="button" onClick={onClose} className="px-4 py-2 rounded-xl text-xs font-bold text-slate-500 cursor-pointer">
+                  Cancel
+                </button>
+                <button type="submit" className="px-5 py-2 rounded-xl text-xs font-bold bg-indigo-600 text-white cursor-pointer">
+                  Save Goal
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      );
+    }
+
+    // =========================================================================
+    // 8. TRANSACTIONS SHEET TAB (TANSTACK TABLE + INLINE EDIT + CSV/EXCEL EXPORT)
+    // =========================================================================
+    function TransactionsSheetTab({ transactions, categories, currency, onUpdateTx, onDeleteTx, onOpenManual, showToast }) {
+      const [searchQuery, setSearchQuery] = useState('');
+      const [categoryFilter, setCategoryFilter] = useState('ALL');
+      const [monthFilter, setMonthFilter] = useState('ALL');
+      const [editingCell, setEditingCell] = useState(null); // { id, field }
+      const [draftValue, setDraftValue] = useState('');
+
+      const availableMonths = useMemo(() => {
+        const set = new Set(transactions.map((t) => getMonthKey(t.date)));
+        return Array.from(set).sort((a, b) => b.localeCompare(a));
+      }, [transactions]);
+
+      const filteredData = useMemo(() => {
+        return transactions.filter((tx) => {
+          if (categoryFilter !== 'ALL' && tx.category !== categoryFilter) return false;
+          if (monthFilter !== 'ALL' && getMonthKey(tx.date) !== monthFilter) return false;
+          if (searchQuery.trim()) {
+            const q = searchQuery.toLowerCase();
+            const match =
+              (tx.description || '').toLowerCase().includes(q) ||
+              (tx.category || '').toLowerCase().includes(q) ||
+              (tx.paymentMethod || '').toLowerCase().includes(q) ||
+              String(tx.amount).includes(q);
+            if (!match) return false;
+          }
+          return true;
+        });
+      }, [transactions, categoryFilter, monthFilter, searchQuery]);
+
+      // TanStack Table Core Instance
+      const columns = useMemo(() => [
+        { accessorKey: 'date', header: 'Date' },
+        { accessorKey: 'description', header: 'Description' },
+        { accessorKey: 'category', header: 'Category' },
+        { accessorKey: 'paymentMethod', header: 'Payment Method' },
+        { accessorKey: 'type', header: 'Type' },
+        { accessorKey: 'amount', header: 'Amount' },
+      ], []);
+
+      const table = useMemo(() => {
+        if (!window.TableCore) return null;
+        return window.TableCore.createTable({
+          data: filteredData,
+          columns,
+          getCoreRowModel: window.TableCore.getCoreRowModel(),
+          state: {},
+          onStateChange: () => {},
+          renderFallbackValue: null,
+        });
+      }, [filteredData, columns]);
+
+      const rows = table ? table.getRowModel().rows : filteredData.map((item, idx) => ({ id: String(idx), original: item }));
+
+      const startEdit = (tx, field) => {
+        setEditingCell({ id: tx.id, field });
+        setDraftValue(String(tx[field] ?? ''));
+      };
+
+      const commitEdit = async (tx, field, overrideVal) => {
+        const raw = overrideVal !== undefined ? overrideVal : draftValue;
+        setEditingCell(null);
+        let cleanVal = raw;
+        if (field === 'amount') {
+          const num = parseFloat(raw);
+          if (isNaN(num) || num < 0) return;
+          cleanVal = num;
+        } else {
+          cleanVal = String(raw).trim();
+          if (!cleanVal) return;
+        }
+        if (tx[field] === cleanVal) return;
+        await onUpdateTx(tx.id, { [field]: cleanVal });
+        showToast('Cell updated locally');
+      };
+
+      const handleExportSpreadsheet = (format) => {
+        const exportRows = filteredData.map((tx) => ({
+          Date: tx.date,
+          Description: tx.description,
+          Category: tx.category,
+          'Payment Method': tx.paymentMethod,
+          Type: tx.type,
+          Amount: tx.amount,
+          Currency: currency,
+        }));
+
+        if (window.XLSX) {
+          const ws = XLSX.utils.json_to_sheet(exportRows);
+          const wb = XLSX.utils.book_new();
+          XLSX.utils.book_append_sheet(wb, ws, 'KakeiboTransactions');
+          const fileName = `KakeiboVault_Transactions_${getTodayISO()}.${format}`;
+          XLSX.writeFile(wb, fileName, { bookType: format === 'csv' ? 'csv' : 'xlsx' });
+          showToast(`Exported ${exportRows.length} rows as .${format.toUpperCase()}`);
+        } else {
+          // Pure JS CSV Fallback
+          const headers = ['Date', 'Description', 'Category', 'Payment Method', 'Type', 'Amount', 'Currency'];
+          const csv = [
+            headers.join(','),
+            ...exportRows.map((r) => headers.map((h) => `"${String(r[h]).replace(/"/g, '""')}"`).join(','))
+          ].join('\n');
+          const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+          const url = URL.createObjectURL(blob);
+          const a = document.createElement('a');
+          a.href = url;
+          a.download = `KakeiboVault_Transactions_${getTodayISO()}.csv`;
+          a.click();
+          showToast('Exported CSV file');
+        }
+      };
+
+      return (
+        <div className="space-y-4">
+          {/* Toolbar */}
+          <div className="bg-white dark:bg-slate-900/90 border border-slate-200/80 dark:border-slate-800 rounded-2xl p-4 shadow-sm flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+            <div className="flex flex-wrap items-center gap-2.5 flex-1">
+              <div className="relative flex-1 min-w-[200px] max-w-xs">
+                <span className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400">
+                  <Icon name="search" className="w-4 h-4" />
+                </span>
+                <input
+                  type="text"
+                  placeholder="Search description, amount..."
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  className="w-full pl-9 pr-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs focus:outline-none focus:border-indigo-500"
+                />
+              </div>
+
+              <select
+                value={categoryFilter}
+                onChange={(e) => setCategoryFilter(e.target.value)}
+                className="px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-semibold"
+              >
+                <option value="ALL">All Categories</option>
+                {categories.map((c) => (
+                  <option key={c.id} value={c.name}>{c.name}</option>
+                ))}
+              </select>
+
+              <select
+                value={monthFilter}
+                onChange={(e) => setMonthFilter(e.target.value)}
+                className="px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-semibold"
+              >
+                <option value="ALL">All Months</option>
+                {availableMonths.map((m) => (
+                  <option key={m} value={m}>{formatMonthLabel(m)}</option>
+                ))}
+              </select>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={onOpenManual}
+                className="px-3.5 py-2 rounded-xl text-xs font-bold bg-indigo-600 hover:bg-indigo-500 text-white cursor-pointer"
+              >
+                + Add Row
+              </button>
+              <button
+                type="button"
+                onClick={() => handleExportSpreadsheet('csv')}
+                className="px-3.5 py-2 rounded-xl text-xs font-bold bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-slate-700 cursor-pointer"
+              >
+                Export CSV
+              </button>
+              <button
+                type="button"
+                onClick={() => handleExportSpreadsheet('xlsx')}
+                className="px-3.5 py-2 rounded-xl text-xs font-bold bg-emerald-600 hover:bg-emerald-500 text-white cursor-pointer"
+              >
+                Export Excel (.xlsx)
+              </button>
+            </div>
+          </div>
+
+          <p className="text-[11px] text-slate-500 dark:text-slate-400 px-1">
+            💡 Tip: Click any cell in the table below to inline-edit values directly in your local IndexedDB. Showing <strong>{filteredData.length}</strong> entries.
+          </p>
+
+          {/* Editable Data Table */}
+          <div className="bg-white dark:bg-slate-900/90 border border-slate-200/80 dark:border-slate-800 rounded-2xl shadow-sm overflow-hidden">
+            <div className="overflow-x-auto">
+              <table className="w-full text-left border-collapse min-w-[720px]">
+                <thead>
+                  <tr className="border-b border-slate-200 dark:border-slate-800 bg-slate-50/80 dark:bg-slate-950/60 text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                    <th className="py-3 px-4">Date</th>
+                    <th className="py-3 px-4">Description</th>
+                    <th className="py-3 px-4">Category</th>
+                    <th className="py-3 px-4">Payment Method</th>
+                    <th className="py-3 px-4">Type</th>
+                    <th className="py-3 px-4 text-right">Amount</th>
+                    <th className="py-3 px-3 text-center w-12">Del</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100 dark:divide-slate-800/80 text-xs">
+                  {rows.length === 0 ? (
+                    <tr>
+                      <td colSpan="7" className="py-10 text-center text-slate-400">
+                        No transactions match your current filter.
+                      </td>
+                    </tr>
+                  ) : (
+                    rows.map((row) => {
+                      const tx = row.original;
+                      const isEditing = (field) => editingCell && editingCell.id === tx.id && editingCell.field === field;
+
+                      return (
+                        <tr key={tx.id} className="hover:bg-slate-50/90 dark:hover:bg-slate-800/40 transition">
+                          {/* Date */}
+                          <td onClick={() => !isEditing('date') && startEdit(tx, 'date')} className="py-2.5 px-4 font-medium tabular-nums cursor-pointer">
+                            {isEditing('date') ? (
+                              <input
+                                type="date"
+                                autoFocus
+                                value={draftValue}
+                                onChange={(e) => setDraftValue(e.target.value)}
+                                onBlur={() => commitEdit(tx, 'date')}
+                                onKeyDown={(e) => e.key === 'Enter' && commitEdit(tx, 'date')}
+                                className="px-2 py-1 rounded-lg bg-white dark:bg-slate-800 border border-indigo-500 text-xs"
+                              />
+                            ) : (
+                              <span className="hover:underline decoration-dashed">{tx.date}</span>
+                            )}
+                          </td>
+
+                          {/* Description */}
+                          <td onClick={() => !isEditing('description') && startEdit(tx, 'description')} className="py-2.5 px-4 font-semibold text-slate-800 dark:text-slate-100 cursor-pointer">
+                            {isEditing('description') ? (
+                              <input
+                                type="text"
+                                autoFocus
+                                value={draftValue}
+                                onChange={(e) => setDraftValue(e.target.value)}
+                                onBlur={() => commitEdit(tx, 'description')}
+                                onKeyDown={(e) => e.key === 'Enter' && commitEdit(tx, 'description')}
+                                className="w-full px-2 py-1 rounded-lg bg-white dark:bg-slate-800 border border-indigo-500 text-xs"
+                              />
+                            ) : (
+                              <span className="hover:underline decoration-dashed">{tx.description}</span>
+                            )}
+                          </td>
+
+                          {/* Category */}
+                          <td onClick={() => !isEditing('category') && startEdit(tx, 'category')} className="py-2.5 px-4 cursor-pointer">
+                            {isEditing('category') ? (
+                              <select
+                                autoFocus
+                                value={draftValue}
+                                onChange={(e) => commitEdit(tx, 'category', e.target.value)}
+                                onBlur={() => setEditingCell(null)}
+                                className="px-2 py-1 rounded-lg bg-white dark:bg-slate-800 border border-indigo-500 text-xs"
+                              >
+                                {categories.map((c) => (
+                                  <option key={c.id} value={c.name}>{c.name}</option>
+                                ))}
+                              </select>
+                            ) : (
+                              <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200">
+                                {tx.category}
+                              </span>
+                            )}
+                          </td>
+
+                          {/* Payment Method */}
+                          <td onClick={() => !isEditing('paymentMethod') && startEdit(tx, 'paymentMethod')} className="py-2.5 px-4 text-slate-600 dark:text-slate-300 cursor-pointer">
+                            {isEditing('paymentMethod') ? (
+                              <select
+                                autoFocus
+                                value={draftValue}
+                                onChange={(e) => commitEdit(tx, 'paymentMethod', e.target.value)}
+                                onBlur={() => setEditingCell(null)}
+                                className="px-2 py-1 rounded-lg bg-white dark:bg-slate-800 border border-indigo-500 text-xs"
+                              >
+                                {PAYMENT_METHODS.map((m) => (
+                                  <option key={m} value={m}>{m}</option>
+                                ))}
+                              </select>
+                            ) : (
+                              <span>{tx.paymentMethod}</span>
+                            )}
+                          </td>
+
+                          {/* Type */}
+                          <td onClick={() => !isEditing('type') && startEdit(tx, 'type')} className="py-2.5 px-4 cursor-pointer">
+                            {isEditing('type') ? (
+                              <select
+                                autoFocus
+                                value={draftValue}
+                                onChange={(e) => commitEdit(tx, 'type', e.target.value)}
+                                onBlur={() => setEditingCell(null)}
+                                className="px-2 py-1 rounded-lg bg-white dark:bg-slate-800 border border-indigo-500 text-xs"
+                              >
+                                <option value="Expense">Expense</option>
+                                <option value="Income">Income</option>
+                              </select>
+                            ) : (
+                              <span
+                                className={`inline-flex px-2 py-0.5 rounded-lg text-[11px] font-bold ${
+                                  tx.type === 'Income'
+                                    ? 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400'
+                                    : 'bg-rose-500/15 text-rose-600 dark:text-rose-400'
+                                }`}
+                              >
+                                {tx.type}
+                              </span>
+                            )}
+                          </td>
+
+                          {/* Amount */}
+                          <td onClick={() => !isEditing('amount') && startEdit(tx, 'amount')} className="py-2.5 px-4 text-right font-extrabold tabular-nums cursor-pointer">
+                            {isEditing('amount') ? (
+                              <input
+                                type="number"
+                                step="any"
+                                autoFocus
+                                value={draftValue}
+                                onChange={(e) => setDraftValue(e.target.value)}
+                                onBlur={() => commitEdit(tx, 'amount')}
+                                onKeyDown={(e) => e.key === 'Enter' && commitEdit(tx, 'amount')}
+                                className="w-24 px-2 py-1 rounded-lg bg-white dark:bg-slate-800 border border-indigo-500 text-xs text-right"
+                              />
+                            ) : (
+                              <span className={tx.type === 'Income' ? 'text-emerald-600 dark:text-emerald-400' : 'text-slate-900 dark:text-white'}>
+                                {tx.type === 'Income' ? '+' : '-'}{formatMoney(tx.amount, currency)}
+                              </span>
+                            )}
+                          </td>
+
+                          {/* Delete */}
+                          <td className="py-2.5 px-3 text-center">
+                            <button
+                              type="button"
+                              onClick={() => onDeleteTx(tx.id)}
+                              title="Delete row"
+                              className="p-1.5 rounded-lg text-slate-400 hover:text-rose-500 hover:bg-rose-500/10 transition cursor-pointer"
+                            >
+                              <Icon name="trash" className="w-4 h-4" />
+                            </button>
+                          </td>
+                        </tr>
+                      );
+                    })
+                  )}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      );
+    }
+
+    // =========================================================================
+    // 9. DATA & PRIVACY TAB (JSON & CSV BACKUP, RESTORE, CURRENCY, PWA INSTALL)
+    // =========================================================================
+    function DataPrivacyTab({
+      transactions,
+      goals,
+      categories,
+      monthlySavingsTarget,
+      currency,
+      setCurrency,
+      lang,
+      setLang,
+      onImportBackup,
+      onResetDemo,
+      deferredPrompt,
+      onInstallPWA,
+      showToast
+    }) {
+      const fileInputRef = useRef(null);
+      const [confirmReset, setConfirmReset] = useState(false);
+
+      const handleExportJSON = () => {
+        const backup = {
+          app: 'Kakeibo Vault',
+          version: '1.1',
+          exportedAt: new Date().toISOString(),
+          currency,
+          monthlySavingsTarget,
+          transactions,
+          goals,
+          categories,
+        };
+        const blob = new Blob([JSON.stringify(backup, null, 2)], { type: 'application/json' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `KakeiboVault_Backup_${getTodayISO()}.json`;
+        a.click();
+        showToast('Full JSON Backup downloaded!');
+      };
+
+      const handleExportCSV = () => {
+        const headers = ['id', 'date', 'description', 'category', 'paymentMethod', 'type', 'amount'];
+        const csvLines = [
+          headers.join(','),
+          ...transactions.map((t) =>
+            headers.map((h) => `"${String(t[h] ?? '').replace(/"/g, '""')}"`).join(',')
+          ),
+        ];
+        const blob = new Blob([csvLines.join('\n')], { type: 'text/csv;charset=utf-8;' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `KakeiboVault_Ledger_${getTodayISO()}.csv`;
+        a.click();
+        showToast('CSV Ledger exported!');
+      };
+
+      const handleFileChange = (e) => {
+        const file = e.target.files?.[0];
+        if (!file) return;
+        const reader = new FileReader();
+        reader.onload = async (ev) => {
+          try {
+            const parsed = JSON.parse(ev.target.result);
+            if (!parsed || !Array.isArray(parsed.transactions)) {
+              showToast('Invalid Kakeibo Vault JSON backup file');
+              return;
+            }
+            await onImportBackup(parsed);
+            showToast(`Restored ${parsed.transactions.length} transactions from backup!`);
+          } catch {
+            showToast('Failed to read JSON file');
+          }
+        };
+        reader.readAsText(file);
+        e.target.value = '';
+      };
+
+      return (
+        <div className="max-w-3xl mx-auto space-y-5">
+          {/* Zero-Server Privacy Guarantee */}
+          <div className="bg-gradient-to-br from-emerald-500/10 via-white to-indigo-500/10 dark:from-emerald-950/40 dark:via-slate-900 dark:to-indigo-950/40 border border-emerald-500/30 rounded-2xl p-6 shadow-sm">
+            <div className="flex items-start gap-3.5">
+              <div className="p-3 rounded-2xl bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 shrink-0">
+                <Icon name="shield" className="w-6 h-6" />
+              </div>
+              <div className="space-y-1.5">
+                <h2 className="text-base font-extrabold text-slate-900 dark:text-white">
+                  100% Zero-Server Local Vault Architecture
+                </h2>
+                <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
+                  <strong>Kakeibo Vault</strong> has no cloud backend, no analytics trackers, and no external accounts. Every transaction, savings commitment, and Kakeibo pillar goal lives strictly inside your browser’s local <strong>IndexedDB (KakeiboVaultDB)</strong> on this device.
+                </p>
+                <div className="pt-2 flex flex-wrap gap-3 text-[11px] font-bold text-slate-700 dark:text-slate-200">
+                  <span className="px-2.5 py-1 rounded-lg bg-white/80 dark:bg-slate-800 border border-slate-200 dark:border-slate-700">
+                    📊 {transactions.length} Local Transactions
+                  </span>
+                  <span className="px-2.5 py-1 rounded-lg bg-white/80 dark:bg-slate-800 border border-slate-200 dark:border-slate-700">
+                    🎯 {goals.length} Kakeibo Goals
+                  </span>
+                  <span className="px-2.5 py-1 rounded-lg bg-white/80 dark:bg-slate-800 border border-slate-200 dark:border-slate-700">
+                    💾 ~{Math.max(12, Math.round((JSON.stringify(transactions).length + JSON.stringify(goals).length) / 1024))} KB Storage Used
+                  </span>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          {/* Data Ownership & Portability */}
+          <div className="bg-white dark:bg-slate-900/90 border border-slate-200/80 dark:border-slate-800 rounded-2xl p-6 shadow-sm space-y-4">
+            <div>
+              <h3 className="text-base font-extrabold">Data Ownership & Backup Portability</h3>
+              <p className="text-xs text-slate-500 dark:text-slate-400">
+                Download a complete copy of your vault anytime or restore your data on another device.
+              </p>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              <button
+                type="button"
+                onClick={handleExportJSON}
+                className="flex items-center justify-center gap-2 px-4 py-3 rounded-xl text-xs font-bold bg-indigo-600 hover:bg-indigo-500 text-white shadow-sm cursor-pointer"
+              >
+                <Icon name="download" className="w-4 h-4" />
+                Export Backup (JSON)
+              </button>
+
+              <button
+                type="button"
+                onClick={handleExportCSV}
+                className="flex items-center justify-center gap-2 px-4 py-3 rounded-xl text-xs font-bold bg-emerald-600 hover:bg-emerald-500 text-white shadow-sm cursor-pointer"
+              >
+                <Icon name="download" className="w-4 h-4" />
+                Export Backup (CSV)
+              </button>
+
+              <button
+                type="button"
+                onClick={() => fileInputRef.current?.click()}
+                className="flex items-center justify-center gap-2 px-4 py-3 rounded-xl text-xs font-bold bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-100 border border-slate-300 dark:border-slate-700 cursor-pointer"
+              >
+                <Icon name="upload" className="w-4 h-4" />
+                Import Backup (JSON)
+              </button>
+              <input
+                ref={fileInputRef}
+                type="file"
+                accept=".json,application/json"
+                onChange={handleFileChange}
+                className="hidden"
+              />
+            </div>
+          </div>
+
+          {/* Regional Preferences & PWA Installation */}
+          <div className="bg-white dark:bg-slate-900/90 border border-slate-200/80 dark:border-slate-800 rounded-2xl p-6 shadow-sm space-y-4">
+            <h3 className="text-base font-extrabold">Currency, Language & Home Screen App</h3>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div>
+                <label className="block text-xs font-bold text-slate-500 mb-1.5">Display Currency</label>
+                <select
+                  value={currency}
+                  onChange={(e) => setCurrency(e.target.value)}
+                  className="w-full px-3 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-bold"
+                >
+                  {CURRENCIES.map((c) => (
+                    <option key={c.code} value={c.code}>
+                      {c.symbol} {c.code} — {c.name}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <label className="block text-xs font-bold text-slate-500 mb-1.5">Interface & Voice Language</label>
+                <select
+                  value={lang}
+                  onChange={(e) => setLang(e.target.value)}
+                  className="w-full px-3 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-bold"
+                >
+                  {LANGUAGES.map((l) => (
+                    <option key={l.code} value={l.code}>
+                      {l.native} ({l.label})
+                    </option>
+                  ))}
+                </select>
+              </div>
+            </div>
+
+            {deferredPrompt && (
+              <div className="pt-2">
+                <button
+                  type="button"
+                  onClick={onInstallPWA}
+                  className="px-4 py-2.5 rounded-xl text-xs font-bold bg-indigo-600 text-white shadow-sm cursor-pointer"
+                >
+                  📲 Install Kakeibo Vault to Home Screen
+                </button>
+              </div>
+            )}
+
+            <div className="pt-3 border-t border-slate-200 dark:border-slate-800 flex items-center justify-between">
+              <span className="text-xs text-slate-500">Reset vault back to sample Kakeibo demo records:</span>
+              {!confirmReset ? (
+                <button
+                  type="button"
+                  onClick={() => setConfirmReset(true)}
+                  className="px-3 py-1.5 rounded-xl text-xs font-bold text-rose-500 border border-rose-500/30 hover:bg-rose-500/10 cursor-pointer"
+                >
+                  Reset Sample Data
+                </button>
+              ) : (
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      await onResetDemo();
+                      setConfirmReset(false);
+                      showToast('Sample Kakeibo data restored');
+                    }}
+                    className="px-3 py-1.5 rounded-xl text-xs font-bold bg-rose-600 text-white cursor-pointer"
+                  >
+                    Confirm Reset
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setConfirmReset(false)}
+                    className="px-2.5 py-1.5 rounded-xl text-xs font-bold text-slate-500 cursor-pointer"
+                  >
+                    Cancel
+                  </button>
+                </div>
+              )}
+            </div>
+          </div>
+        </div>
+      );
+    }
+
+    // =========================================================================
+    // 10. MAIN APPLICATION SHELL
+    // =========================================================================
+    function App() {
+      const [activeTab, setActiveTab] = useState('dashboard');
+      const [darkMode, setDarkMode] = useState(() => {
+        const saved = localStorage.getItem('KakeiboVault_Theme');
+        return saved ? saved === 'dark' : true;
+      });
+      const [currency, setCurrency] = useState(() => localStorage.getItem('KakeiboVault_Currency') || 'INR');
+      const [lang, setLang] = useState(() => localStorage.getItem('KakeiboVault_Lang') || 'en-IN');
+      const [isOffline, setIsOffline] = useState(!navigator.onLine);
+      const [selectedMonth, setSelectedMonth] = useState(() => getMonthKey(getTodayISO()));
+
+      // Active translation dictionary
+      const t = TRANSLATIONS[lang] || TRANSLATIONS['en-IN'];
+      const currSymbol = getCurrencySymbol(currency);
+
+      // Local IndexedDB State
+      const [transactions, setTransactions] = useState([]);
+      const [goals, setGoals] = useState([]);
+      const [categories, setCategories] = useState(DEFAULT_CATEGORIES);
+      const [monthlySavingsTarget, setMonthlySavingsTarget] = useState(10000);
+      const [isEditingSavingsTarget, setIsEditingSavingsTarget] = useState(false);
+      const [savingsTargetDraft, setSavingsTargetDraft] = useState('10000');
+      const [isLoading, setIsLoading] = useState(true);
+
+      // Modal & Toast State
+      const [entryModal, setEntryModal] = useState({ open: false, mode: 'voice' });
+      const [goalModal, setGoalModal] = useState({ open: false, goal: null });
+      const [toast, setToast] = useState(null);
+      const [deferredPrompt, setDeferredPrompt] = useState(null);
+
+      const showToast = useCallback((msg) => {
+        setToast(msg);
+        setTimeout(() => setToast(null), 3200);
+      }, []);
+
+      // Theme sync
+      useEffect(() => {
+        const root = document.documentElement;
+        if (darkMode) root.classList.add('dark');
+        else root.classList.remove('dark');
+        localStorage.setItem('KakeiboVault_Theme', darkMode ? 'dark' : 'light');
+      }, [darkMode]);
+
+      useEffect(() => {
+        localStorage.setItem('KakeiboVault_Currency', currency);
+      }, [currency]);
+
+      useEffect(() => {
+        localStorage.setItem('KakeiboVault_Lang', lang);
+      }, [lang]);
+
+      // Online / Offline & PWA Install Prompt listeners
+      useEffect(() => {
+        const onOnline = () => setIsOffline(false);
+        const onOffline = () => setIsOffline(true);
+        const onBeforeInstall = (e) => {
+          e.preventDefault();
+          setDeferredPrompt(e);
+        };
+        window.addEventListener('online', onOnline);
+        window.addEventListener('offline', onOffline);
+        window.addEventListener('beforeinstallprompt', onBeforeInstall);
+        return () => {
+          window.removeEventListener('online', onOnline);
+          window.removeEventListener('offline', onOffline);
+          window.removeEventListener('beforeinstallprompt', onBeforeInstall);
+        };
+      }, []);
+
+      const refreshLocalData = useCallback(async () => {
+        const data = await vaultDB.getAllData();
+        setTransactions(data.transactions);
+        setGoals(data.goals);
+        setCategories(data.categories);
+        const savedTarget = typeof data.monthlySavingsTarget === 'number' ? data.monthlySavingsTarget : 10000;
+        setMonthlySavingsTarget(savedTarget);
+        setSavingsTargetDraft(String(savedTarget));
+      }, []);
+
+      const handleSaveSavingsTarget = async () => {
+        const cleanVal = Math.max(0, Number(savingsTargetDraft) || 0);
+        await vaultDB.setMonthlySavingsTarget(cleanVal);
+        setMonthlySavingsTarget(cleanVal);
+        setSavingsTargetDraft(String(cleanVal));
+        setIsEditingSavingsTarget(false);
+        showToast(`Monthly savings target saved: ${formatMoney(cleanVal, currency)}`);
+      };
+
+      useEffect(() => {
+        (async () => {
+          await vaultDB.seedIfEmpty(false);
+          await refreshLocalData();
+          setIsLoading(false);
+        })();
+      }, [refreshLocalData]);
+
+      // Financial KPI Calculations
+      const metrics = useMemo(() => {
+        let totalIncome = 0;
+        let totalExpense = 0;
+        let monthlyIncome = 0;
+        let monthlyExpenses = 0;
+
+        transactions.forEach((tx) => {
+          const amt = Number(tx.amount) || 0;
+          const isCurrentMonth = getMonthKey(tx.date) === selectedMonth;
+          if (tx.type === 'Income') {
+            totalIncome += amt;
+            if (isCurrentMonth) monthlyIncome += amt;
+          } else {
+            totalExpense += amt;
+            if (isCurrentMonth) monthlyExpenses += amt;
+          }
+        });
+
+        const totalBalance = totalIncome - totalExpense;
+        const monthlyNet = monthlyIncome - monthlyExpenses;
+        const savingsRate = monthlyIncome > 0 ? Math.round((monthlyNet / monthlyIncome) * 100) : 0;
+
+        return { totalBalance, monthlyIncome, monthlyExpenses, monthlyNet, savingsRate };
+      }, [transactions, selectedMonth]);
+
+      // Category Expense Breakdown (for Donut Chart)
+      const categoryBreakdown = useMemo(() => {
+        const map = {};
+        transactions
+          .filter((tx) => tx.type === 'Expense' && getMonthKey(tx.date) === selectedMonth)
+          .forEach((tx) => {
+            map[tx.category] = (map[tx.category] || 0) + (Number(tx.amount) || 0);
+          });
+
+        return Object.entries(map)
+          .map(([name, value]) => {
+            const catObj = categories.find((c) => c.name === name);
+            return { name, value, color: catObj ? catObj.color : '#6366f1' };
+          })
+          .sort((a, b) => b.value - a.value);
+      }, [transactions, selectedMonth, categories]);
+
+      // Last 6 Months Cashflow (for Bar Chart)
+      const sixMonthData = useMemo(() => {
+        const result = [];
+        const base = new Date();
+        for (let i = 5; i >= 0; i--) {
+          const d = new Date(base.getFullYear(), base.getMonth() - i, 1);
+          const ym = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+          let income = 0;
+          let expense = 0;
+          transactions.forEach((tx) => {
+            if (getMonthKey(tx.date) === ym) {
+              if (tx.type === 'Income') income += Number(tx.amount) || 0;
+              else expense += Number(tx.amount) || 0;
+            }
+          });
+          result.push({
+            month: d.toLocaleDateString('en-US', { month: 'short' }),
+            Income: income,
+            Expenses: expense,
+          });
+        }
+        return result;
+      }, [transactions]);
+
+      const availableMonths = useMemo(() => {
+        const set = new Set([getMonthKey(getTodayISO()), ...transactions.map((t) => getMonthKey(t.date))]);
+        return Array.from(set).sort((a, b) => b.localeCompare(a));
+      }, [transactions]);
+
+      const { ResponsiveContainer, PieChart, Pie, Cell, Tooltip, BarChart, Bar, XAxis, YAxis, CartesianGrid, Legend } = window.Recharts || {};
+
+      return (
+        <div className="min-h-screen pb-28">
+          {/* Top Navigation Bar */}
+          <header className="sticky top-0 z-30 bg-white/85 dark:bg-slate-950/85 backdrop-blur-md border-b border-slate-200/80 dark:border-slate-800">
+            <div className="max-w-6xl mx-auto px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+              {/* Brand */}
+              <div className="flex items-center gap-3">
+                <div className="w-10 h-10 rounded-2xl bg-gradient-to-br from-indigo-600 to-emerald-500 flex items-center justify-center text-white font-extrabold text-sm shadow-md shadow-indigo-500/20">
+                  家計
+                </div>
+                <div>
+                  <div className="flex items-center gap-2">
+                    <h1 className="text-base sm:text-lg font-extrabold tracking-tight text-slate-900 dark:text-white">
+                      {t.appName}
+                    </h1>
+                    <span className="hidden md:inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-500/15 text-emerald-600 dark:text-emerald-400">
+                      <span className={`w-1.5 h-1.5 rounded-full ${isOffline ? 'bg-amber-500' : 'bg-emerald-500'}`} />
+                      {isOffline ? 'Offline Ready' : t.offlineBadge}
+                    </span>
+                  </div>
+                  <p className="text-[11px] text-slate-500 dark:text-slate-400">{t.tagline}</p>
+                </div>
+              </div>
+
+              {/* Right Controls: Currency, Language, Theme */}
+              <div className="flex items-center gap-2">
+                <select
+                  aria-label="Currency"
+                  value={currency}
+                  onChange={(e) => setCurrency(e.target.value)}
+                  className="px-2.5 py-1.5 rounded-xl bg-slate-100 dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-xs font-bold text-slate-800 dark:text-slate-100 cursor-pointer"
+                >
+                  {CURRENCIES.map((c) => (
+                    <option key={c.code} value={c.code}>
+                      {c.symbol} {c.code}
+                    </option>
+                  ))}
+                </select>
+
+                <select
+                  aria-label="Language"
+                  value={lang}
+                  onChange={(e) => setLang(e.target.value)}
+                  className="px-2.5 py-1.5 rounded-xl bg-slate-100 dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-xs font-bold text-slate-800 dark:text-slate-100 cursor-pointer"
+                >
+                  {LANGUAGES.map((l) => (
+                    <option key={l.code} value={l.code}>
+                      {l.native}
+                    </option>
+                  ))}
+                </select>
+
+                <button
+                  type="button"
+                  onClick={() => setDarkMode((d) => !d)}
+                  title="Toggle Light/Dark Theme"
+                  className="p-2 rounded-xl bg-slate-100 dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-200 hover:border-indigo-500 transition cursor-pointer"
+                >
+                  <Icon name={darkMode ? 'sun' : 'moon'} className="w-4 h-4" />
+                </button>
+              </div>
+            </div>
+
+            {/* Primary Navigation Tabs */}
+            <div className="max-w-6xl mx-auto px-4 flex items-center justify-between gap-2 pb-2 overflow-x-auto">
+              <nav className="flex items-center gap-1.5">
+                {[
+                  { id: 'dashboard', label: t.tabDashboard, icon: 'dashboard' },
+                  { id: 'sheet', label: t.tabSheet, icon: 'table' },
+                  { id: 'privacy', label: t.tabPrivacy, icon: 'shield' },
+                ].map((tab) => (
+                  <button
+                    key={tab.id}
+                    type="button"
+                    onClick={() => setActiveTab(tab.id)}
+                    className={`flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold whitespace-nowrap transition cursor-pointer ${
+                      activeTab === tab.id
+                        ? 'bg-indigo-600 text-white shadow-sm'
+                        : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-900'
+                    }`}
+                  >
+                    <Icon name={tab.icon} className="w-4 h-4" />
+                    {tab.label}
+                  </button>
+                ))}
+              </nav>
+
+              {activeTab === 'dashboard' && (
+                <select
+                  value={selectedMonth}
+                  onChange={(e) => setSelectedMonth(e.target.value)}
+                  className="px-3 py-1.5 rounded-xl bg-slate-100 dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-xs font-bold cursor-pointer"
+                >
+                  {availableMonths.map((m) => (
+                    <option key={m} value={m}>{formatMonthLabel(m)}</option>
+                  ))}
+                </select>
+              )}
+            </div>
+          </header>
+
+          {/* Main Content Area */}
+          <main className="max-w-6xl mx-auto px-4 pt-5">
+            {isLoading ? (
+              <div className="py-20 text-center text-sm font-semibold text-slate-400">
+                Opening local Kakeibo Vault...
+              </div>
+            ) : (
+              <>
+                {activeTab === 'dashboard' && (
+                  <div className="space-y-6">
+                    {/* 4 Overview KPI Cards */}
+                    <div className="grid grid-cols-2 lg:grid-cols-4 gap-3.5">
+                      <div className="bg-white dark:bg-slate-900/90 border border-slate-200/80 dark:border-slate-800 rounded-2xl p-4 shadow-sm">
+                        <p className="text-[11px] font-bold uppercase tracking-wider text-slate-400">{t.totalBalance}</p>
+                        <p className={`text-xl sm:text-2xl font-extrabold tabular-nums mt-1.5 ${metrics.totalBalance >= 0 ? 'text-slate-900 dark:text-white' : 'text-rose-500'}`}>
+                          {formatMoney(metrics.totalBalance, currency)}
+                        </p>
+                        <p className="text-[11px] text-slate-400 mt-1">All-time cumulative vault</p>
+                      </div>
+
+                      <div className="bg-white dark:bg-slate-900/90 border border-slate-200/80 dark:border-slate-800 rounded-2xl p-4 shadow-sm">
+                        <p className="text-[11px] font-bold uppercase tracking-wider text-slate-400">{t.monthlyIncome}</p>
+                        <p className="text-xl sm:text-2xl font-extrabold text-emerald-600 dark:text-emerald-400 tabular-nums mt-1.5">
+                          +{formatMoney(metrics.monthlyIncome, currency)}
+                        </p>
+                        <p className="text-[11px] text-slate-400 mt-1">{formatMonthLabel(selectedMonth)}</p>
+                      </div>
+
+                      <div className="bg-white dark:bg-slate-900/90 border border-slate-200/80 dark:border-slate-800 rounded-2xl p-4 shadow-sm">
+                        <p className="text-[11px] font-bold uppercase tracking-wider text-slate-400">{t.monthlyExpenses}</p>
+                        <p className="text-xl sm:text-2xl font-extrabold text-rose-600 dark:text-rose-400 tabular-nums mt-1.5">
+                          -{formatMoney(metrics.monthlyExpenses, currency)}
+                        </p>
+                        <p className="text-[11px] text-slate-400 mt-1">{formatMonthLabel(selectedMonth)}</p>
+                      </div>
+
+                      <div className="bg-white dark:bg-slate-900/90 border border-slate-200/80 dark:border-slate-800 rounded-2xl p-4 shadow-sm">
+                        <p className="text-[11px] font-bold uppercase tracking-wider text-slate-400">{t.savingsRate}</p>
+                        <p className={`text-xl sm:text-2xl font-extrabold tabular-nums mt-1.5 ${metrics.savingsRate >= 20 ? 'text-indigo-600 dark:text-indigo-400' : 'text-amber-500'}`}>
+                          {metrics.savingsRate}%
+                        </p>
+                        <p className="text-[11px] text-slate-400 mt-1">
+                          Net: {formatMoney(metrics.monthlyNet, currency)}
+                        </p>
+                      </div>
+                    </div>
+
+                    {/* Kakeibo Mindful Reflection Card (Editable Monthly Savings Target) */}
+                    {(() => {
+                      const spendableAllowance = metrics.monthlyIncome - monthlySavingsTarget - metrics.monthlyExpenses;
+                      const targetProgressPct = monthlySavingsTarget > 0
+                        ? Math.max(0, Math.min(100, Math.round((metrics.monthlyNet / monthlySavingsTarget) * 100)))
+                        : 100;
+                      return (
+                        <div className="bg-gradient-to-r from-indigo-50 via-white to-emerald-50/60 dark:from-slate-900 dark:via-slate-900 dark:to-indigo-950/40 border border-indigo-200/70 dark:border-indigo-900/50 rounded-2xl p-5 shadow-sm">
+                          <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
+                            <div className="flex items-center gap-2">
+                              <Icon name="sparkle" className="w-5 h-5 text-indigo-500" />
+                              <h2 className="text-sm font-extrabold text-slate-900 dark:text-white">{t.reflectionTitle}</h2>
+                              <span className="text-[11px] text-slate-500 dark:text-slate-400 hidden sm:inline">
+                                — {t.reflectionSubtitle}
+                              </span>
+                            </div>
+                            <div className="text-xs font-semibold text-slate-600 dark:text-slate-300 tabular-nums">
+                              Remaining Spendable Allowance:{' '}
+                              <span className={`font-extrabold ${spendableAllowance >= 0 ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-500'}`}>
+                                {spendableAllowance >= 0 ? '' : '-'}{formatMoney(Math.abs(spendableAllowance), currency)}
+                              </span>
+                            </div>
+                          </div>
+
+                          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 mt-3">
+                            {/* Q1: Available Money */}
+                            <div className="p-3.5 rounded-xl bg-white/90 dark:bg-slate-950/60 border border-slate-200/60 dark:border-slate-800">
+                              <p className="text-xs font-semibold text-slate-700 dark:text-slate-200">{t.q1}</p>
+                              <p className="text-base font-extrabold text-indigo-600 dark:text-indigo-400 tabular-nums mt-1.5">
+                                {formatMoney(metrics.monthlyIncome, currency)}
+                              </p>
+                              <p className="text-[10px] text-slate-400 mt-0.5">{formatMonthLabel(selectedMonth)} Income</p>
+                            </div>
+
+                            {/* Q2: Editable Monthly Savings Commitment */}
+                            <div className="p-3.5 rounded-xl bg-white dark:bg-slate-950/80 border-2 border-emerald-500/40 dark:border-emerald-500/30 shadow-sm">
+                              <div className="flex items-start justify-between gap-1.5">
+                                <p className="text-xs font-semibold text-slate-700 dark:text-slate-200">{t.q2}</p>
+                                {!isEditingSavingsTarget ? (
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      setSavingsTargetDraft(String(monthlySavingsTarget));
+                                      setIsEditingSavingsTarget(true);
+                                    }}
+                                    className="px-2 py-0.5 rounded-lg text-[10px] font-bold bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-500/25 transition shrink-0 cursor-pointer"
+                                  >
+                                    Edit
+                                  </button>
+                                ) : (
+                                  <button
+                                    type="button"
+                                    onClick={handleSaveSavingsTarget}
+                                    className="px-2 py-0.5 rounded-lg text-[10px] font-bold bg-emerald-600 text-white hover:bg-emerald-500 transition shrink-0 cursor-pointer"
+                                  >
+                                    Save
+                                  </button>
+                                )}
+                              </div>
+
+                              {isEditingSavingsTarget ? (
+                                <div className="mt-1.5 flex items-center gap-1.5">
+                                  <span className="text-sm font-extrabold text-emerald-600 dark:text-emerald-400">{currSymbol}</span>
+                                  <input
+                                    type="number"
+                                    min="0"
+                                    step="any"
+                                    autoFocus
+                                    value={savingsTargetDraft}
+                                    onChange={(e) => setSavingsTargetDraft(e.target.value)}
+                                    onKeyDown={(e) => {
+                                      if (e.key === 'Enter') handleSaveSavingsTarget();
+                                      if (e.key === 'Escape') {
+                                        setSavingsTargetDraft(String(monthlySavingsTarget));
+                                        setIsEditingSavingsTarget(false);
+                                      }
+                                    }}
+                                    className="w-full px-2 py-1 rounded-lg bg-slate-50 dark:bg-slate-900 border border-emerald-500 text-sm font-extrabold text-emerald-700 dark:text-emerald-300 tabular-nums focus:outline-none"
+                                  />
+                                </div>
+                              ) : (
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setSavingsTargetDraft(String(monthlySavingsTarget));
+                                    setIsEditingSavingsTarget(true);
+                                  }}
+                                  title="Tap to edit your monthly Kakeibo savings commitment"
+                                  className="mt-1.5 text-left w-full group cursor-pointer"
+                                >
+                                  <p className="text-base font-extrabold text-emerald-600 dark:text-emerald-400 tabular-nums group-hover:underline decoration-dashed underline-offset-4">
+                                    {formatMoney(monthlySavingsTarget, currency)}
+                                  </p>
+                                </button>
+                              )}
+
+                              {/* Savings Target Progress Bar */}
+                              <div className="mt-2">
+                                <div className="flex items-center justify-between text-[10px] text-slate-500 dark:text-slate-400 tabular-nums mb-1">
+                                  <span>Net Saved: {formatMoney(Math.max(0, metrics.monthlyNet), currency)}</span>
+                                  <span className="font-bold text-emerald-600 dark:text-emerald-400">{targetProgressPct}%</span>
+                                </div>
+                                <div className="w-full h-1.5 bg-slate-100 dark:bg-slate-800 rounded-full overflow-hidden">
+                                  <div
+                                    className="h-full bg-emerald-500 rounded-full transition-all duration-500"
+                                    style={{ width: `${targetProgressPct}%` }}
+                                  />
+                                </div>
+                              </div>
+                            </div>
+
+                            {/* Q3: Actual Spending */}
+                            <div className="p-3.5 rounded-xl bg-white/90 dark:bg-slate-950/60 border border-slate-200/60 dark:border-slate-800">
+                              <p className="text-xs font-semibold text-slate-700 dark:text-slate-200">{t.q3}</p>
+                              <p className="text-base font-extrabold text-rose-600 dark:text-rose-400 tabular-nums mt-1.5">
+                                {formatMoney(metrics.monthlyExpenses, currency)}
+                              </p>
+                              <p className="text-[10px] text-slate-400 mt-0.5">{formatMonthLabel(selectedMonth)} Expenses</p>
+                            </div>
+
+                            {/* Q4: Kakeibo Improvement & Spendable Buffer */}
+                            <div className="p-3.5 rounded-xl bg-white/90 dark:bg-slate-950/60 border border-slate-200/60 dark:border-slate-800">
+                              <p className="text-xs font-semibold text-slate-700 dark:text-slate-200">{t.q4}</p>
+                              <p className={`text-sm font-extrabold tabular-nums mt-1.5 ${spendableAllowance >= 0 ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-500'}`}>
+                                {spendableAllowance >= 0
+                                  ? `🌟 ${formatMoney(spendableAllowance, currency)} buffer left`
+                                  : `⚠️ Over target by ${formatMoney(Math.abs(spendableAllowance), currency)}`}
+                              </p>
+                              <p className="text-[10px] text-slate-400 mt-0.5">
+                                {metrics.monthlyNet >= monthlySavingsTarget ? 'Savings commitment met!' : 'Trim 2. Wants bucket to hit goal'}
+                              </p>
+                            </div>
+                          </div>
+                        </div>
+                      );
+                    })()}
+
+                    {/* Charts Row (Recharts Donut & 6-Month Bar Chart) */}
+                    <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+                      {/* Expense Breakdown Donut */}
+                      <div className="bg-white dark:bg-slate-900/90 border border-slate-200/80 dark:border-slate-800 rounded-2xl p-5 shadow-sm">
+                        <div className="flex items-center justify-between mb-4">
+                          <div>
+                            <h3 className="text-base font-bold text-slate-900 dark:text-white">{t.expenseBreakdown}</h3>
+                            <p className="text-xs text-slate-500 dark:text-slate-400">{t.byCategorySub}</p>
+                          </div>
+                          <span className="text-xs font-medium px-2.5 py-1 rounded-full bg-indigo-50 dark:bg-indigo-950/60 text-indigo-600 dark:text-indigo-400">
+                            {categoryBreakdown.length} Categories
+                          </span>
+                        </div>
+
+                        {categoryBreakdown.length === 0 ? (
+                          <div className="h-56 flex items-center justify-center text-xs text-slate-400">
+                            No expenses recorded for {formatMonthLabel(selectedMonth)}.
+                          </div>
+                        ) : (
+                          <div className="grid grid-cols-1 sm:grid-cols-2 items-center gap-3">
+                            <div className="h-56 w-full">
+                              {ResponsiveContainer && (
+                                <ResponsiveContainer width="100%" height="100%">
+                                  <PieChart>
+                                    <Pie
+                                      data={categoryBreakdown}
+                                      dataKey="value"
+                                      nameKey="name"
+                                      cx="50%"
+                                      cy="50%"
+                                      innerRadius={52}
+                                      outerRadius={82}
+                                      paddingAngle={3}
+                                    >
+                                      {categoryBreakdown.map((entry, idx) => (
+                                        <Cell key={idx} fill={entry.color} />
+                                      ))}
+                                    </Pie>
+                                    <Tooltip
+                                      formatter={(val) => formatMoney(val, currency)}
+                                      contentStyle={{
+                                        backgroundColor: '#0f172a',
+                                        borderColor: '#1e293b',
+                                        borderRadius: '12px',
+                                        color: '#f8fafc',
+                                        fontSize: '12px',
+                                      }}
+                                    />
+                                  </PieChart>
+                                </ResponsiveContainer>
+                              )}
+                            </div>
+                            <div className="space-y-2 max-h-52 overflow-y-auto pr-1">
+                              {categoryBreakdown.map((item) => (
+                                <div key={item.name} className="flex items-center justify-between text-xs">
+                                  <div className="flex items-center gap-2">
+                                    <span className="w-2.5 h-2.5 rounded-full shrink-0" style={{ backgroundColor: item.color }} />
+                                    <span className="font-semibold text-slate-700 dark:text-slate-200">{item.name}</span>
+                                  </div>
+                                  <span className="font-bold tabular-nums text-slate-900 dark:text-white">
+                                    {formatMoney(item.value, currency)}
+                                  </span>
+                                </div>
+                              ))}
+                            </div>
+                          </div>
+                        )}
+                      </div>
+
+                      {/* 6-Month Cashflow Bar Chart */}
+                      <div className="bg-white dark:bg-slate-900/90 border border-slate-200/80 dark:border-slate-800 rounded-2xl p-5 shadow-sm">
+                        <div className="mb-4">
+                          <h3 className="text-base font-bold text-slate-900 dark:text-white">{t.cashflowTitle}</h3>
+                          <p className="text-xs text-slate-500 dark:text-slate-400">{t.cashflowSub}</p>
+                        </div>
+                        <div className="h-56 w-full">
+                          {ResponsiveContainer && (
+                            <ResponsiveContainer width="100%" height="100%">
+                              <BarChart data={sixMonthData} margin={{ top: 5, right: 8, left: -16, bottom: 0 }}>
+                                <CartesianGrid strokeDasharray="3 3" stroke="rgba(148,163,184,0.15)" />
+                                <XAxis dataKey="month" tick={{ fontSize: 11, fill: '#94a3b8' }} />
+                                <YAxis tick={{ fontSize: 11, fill: '#94a3b8' }} />
+                                <Tooltip
+                                  formatter={(val) => formatMoney(val, currency)}
+                                  contentStyle={{
+                                    backgroundColor: '#0f172a',
+                                    borderColor: '#1e293b',
+                                    borderRadius: '12px',
+                                    color: '#f8fafc',
+                                    fontSize: '12px',
+                                  }}
+                                />
+                                <Legend wrapperStyle={{ fontSize: '11px' }} />
+                                <Bar dataKey="Income" fill="#10b981" radius={[6, 6, 0, 0]} />
+                                <Bar dataKey="Expenses" fill="#f43f5e" radius={[6, 6, 0, 0]} />
+                              </BarChart>
+                            </ResponsiveContainer>
+                          )}
+                        </div>
+                      </div>
+                    </div>
+
+                    {/* Kakeibo 4-Pillar Goal & Budget Tracker */}
+                    <div className="bg-white dark:bg-slate-900/90 border border-slate-200/80 dark:border-slate-800 rounded-2xl p-5 shadow-sm space-y-4">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div>
+                          <h3 className="text-base font-extrabold text-slate-900 dark:text-white">{t.goalTrackerTitle}</h3>
+                          <p className="text-xs text-slate-500 dark:text-slate-400">{t.goalTrackerSub}</p>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => setGoalModal({ open: true, goal: null })}
+                          className="px-3.5 py-2 rounded-xl text-xs font-bold bg-indigo-600 hover:bg-indigo-500 text-white shadow-sm cursor-pointer"
+                        >
+                          {t.addGoalBtn}
+                        </button>
+                      </div>
+
+                      <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
+                        {goals.map((g) => {
+                          const target = Number(g.targetAmount) || 1;
+                          const effectiveSaved = Math.max(Number(g.savedAmount) || 0, Math.min(target, Math.max(0, metrics.monthlyNet)));
+                          const pct = Math.min(100, Math.round((effectiveSaved / target) * 100));
+                          const remaining = Math.max(0, target - effectiveSaved);
+
+                          const todayDt = new Date();
+                          const targetDt = new Date(g.targetDate || getTodayISO());
+                          const monthsLeft = Math.max(
+                            1,
+                            (targetDt.getFullYear() - todayDt.getFullYear()) * 12 + (targetDt.getMonth() - todayDt.getMonth())
+                          );
+                          const monthlyNeeded = Math.ceil(remaining / monthsLeft);
+
+                          return (
+                            <div
+                              key={g.id}
+                              className="p-4 rounded-2xl bg-slate-50/80 dark:bg-slate-950/60 border border-slate-200/80 dark:border-slate-800 space-y-2.5"
+                            >
+                              <div className="flex items-start justify-between gap-2">
+                                <div>
+                                  <span className="inline-block px-2 py-0.5 rounded-md text-[10px] font-extrabold bg-indigo-500/15 text-indigo-600 dark:text-indigo-400 mb-1">
+                                    {g.pillar}
+                                  </span>
+                                  <h4 className="text-sm font-extrabold text-slate-900 dark:text-white">{g.title}</h4>
+                                </div>
+                                <div className="flex items-center gap-1">
+                                  <button
+                                    type="button"
+                                    onClick={() => setGoalModal({ open: true, goal: g })}
+                                    className="p-1.5 rounded-lg text-slate-400 hover:text-indigo-500 hover:bg-indigo-500/10 cursor-pointer"
+                                  >
+                                    <Icon name="edit" className="w-4 h-4" />
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={async () => {
+                                      await vaultDB.deleteGoal(g.id);
+                                      await refreshLocalData();
+                                      showToast('Goal removed');
+                                    }}
+                                    className="p-1.5 rounded-lg text-slate-400 hover:text-rose-500 hover:bg-rose-500/10 cursor-pointer"
+                                  >
+                                    <Icon name="trash" className="w-4 h-4" />
+                                  </button>
+                                </div>
+                              </div>
+
+                              <div className="flex items-baseline justify-between text-xs tabular-nums">
+                                <span className="font-bold text-slate-700 dark:text-slate-200">
+                                  {formatMoney(effectiveSaved, currency)}{' '}
+                                  <span className="font-normal text-slate-400">/ {formatMoney(target, currency)}</span>
+                                </span>
+                                <span className="font-extrabold text-emerald-600 dark:text-emerald-400">{pct}%</span>
+                              </div>
+
+                              <div className="w-full h-2 bg-slate-200 dark:bg-slate-800 rounded-full overflow-hidden">
+                                <div
+                                  className="h-full bg-gradient-to-r from-indigo-500 to-emerald-500 rounded-full transition-all duration-500"
+                                  style={{ width: `${pct}%` }}
+                                />
+                              </div>
+
+                              <div className="flex items-center justify-between text-[11px] text-slate-500 dark:text-slate-400 pt-0.5 tabular-nums">
+                                <span>Target: {g.targetDate}</span>
+                                <span>
+                                  {remaining === 0
+                                    ? '✅ Target Reached'
+                                    : `${t.monthlyNeeded}: ${formatMoney(monthlyNeeded, currency)}/mo`}
+                                </span>
+                              </div>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  </div>
+                )}
+
+                {activeTab === 'sheet' && (
+                  <TransactionsSheetTab
+                    transactions={transactions}
+                    categories={categories}
+                    currency={currency}
+                    onUpdateTx={async (id, updates) => {
+                      await vaultDB.updateTransaction(id, updates);
+                      await refreshLocalData();
+                    }}
+                    onDeleteTx={async (id) => {
+                      await vaultDB.deleteTransaction(id);
+                      await refreshLocalData();
+                      showToast('Transaction deleted');
+                    }}
+                    onOpenManual={() => setEntryModal({ open: true, mode: 'manual' })}
+                    showToast={showToast}
+                  />
+                )}
+
+                {activeTab === 'privacy' && (
+                  <DataPrivacyTab
+                    transactions={transactions}
+                    goals={goals}
+                    categories={categories}
+                    monthlySavingsTarget={monthlySavingsTarget}
+                    currency={currency}
+                    setCurrency={setCurrency}
+                    lang={lang}
+                    setLang={setLang}
+                    onImportBackup={async (payload) => {
+                      await vaultDB.importBackup(payload);
+                      if (payload.currency) setCurrency(payload.currency);
+                      await refreshLocalData();
+                    }}
+                    onResetDemo={async () => {
+                      await vaultDB.seedIfEmpty(true);
+                      await refreshLocalData();
+                    }}
+                    deferredPrompt={deferredPrompt}
+                    onInstallPWA={async () => {
+                      if (!deferredPrompt) return;
+                      deferredPrompt.prompt();
+                      await deferredPrompt.userChoice;
+                      setDeferredPrompt(null);
+                    }}
+                    showToast={showToast}
+                  />
+                )}
+              </>
+            )}
+          </main>
+
+          {/* Floating Bottom-Center Voice-to-Transaction Microphone Dock */}
+          <div className="fixed bottom-5 left-1/2 -translate-x-1/2 z-40 flex items-center gap-3 bg-white/90 dark:bg-slate-900/95 backdrop-blur-md border border-slate-200 dark:border-slate-800 px-4 py-2 rounded-full shadow-2xl">
+            <button
+              type="button"
+              onClick={() => setEntryModal({ open: true, mode: 'manual' })}
+              className="flex items-center gap-1.5 px-3 py-2 rounded-full text-xs font-bold text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition cursor-pointer"
+            >
+              <Icon name="plus" className="w-4 h-4 text-indigo-500" />
+              <span className="hidden sm:inline">{t.manualBtn}</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setEntryModal({ open: true, mode: 'voice' })}
+              aria-label="Voice to Transaction"
+              className="relative w-14 h-14 -my-3 rounded-full bg-gradient-to-tr from-indigo-600 to-emerald-500 hover:from-indigo-500 hover:to-emerald-400 text-white flex items-center justify-center shadow-xl shadow-indigo-600/35 transform hover:scale-105 active:scale-95 transition cursor-pointer"
+            >
+              <Icon name="mic" className="w-6 h-6" />
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setActiveTab('sheet')}
+              className="flex items-center gap-1.5 px-3 py-2 rounded-full text-xs font-bold text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition cursor-pointer"
+            >
+              <Icon name="table" className="w-4 h-4 text-emerald-500" />
+              <span className="hidden sm:inline">Sheet</span>
+            </button>
+          </div>
+
+          {/* Modals */}
+          <EntryModal
+            isOpen={entryModal.open}
+            initialMode={entryModal.mode}
+            lang={lang}
+            currency={currency}
+            categories={categories}
+            t={t}
+            onClose={() => setEntryModal((m) => ({ ...m, open: false }))}
+            onSave={async (tx) => {
+              await vaultDB.addTransaction(tx);
+              await refreshLocalData();
+              showToast(`Saved ${tx.type}: ${formatMoney(tx.amount, currency)}`);
+            }}
+          />
+
+          <GoalModal
+            isOpen={goalModal.open}
+            goal={goalModal.goal}
+            currency={currency}
+            onClose={() => setGoalModal({ open: false, goal: null })}
+            onSave={async (goalData) => {
+              await vaultDB.saveGoal(goalData);
+              await refreshLocalData();
+              showToast('Kakeibo goal saved');
+            }}
+          />
+
+          {/* Non-Blocking Toast Notification */}
+          {toast && (
+            <div className="fixed top-16 right-4 z-50 flex items-center gap-2 px-4 py-2.5 rounded-2xl bg-slate-900 dark:bg-white text-white dark:text-slate-900 text-xs font-bold shadow-xl border border-slate-700 dark:border-slate-200">
+              <Icon name="check" className="w-4 h-4 text-emerald-400 dark:text-emerald-600" />
+              <span>{toast}</span>
+            </div>
+          )}
+        </div>
+      );
+    }
+
+    const root = ReactDOM.createRoot(document.getElementById('root'));
+    root.render(<App />);
+  </script>
+</body>
+</html>
